@@ -52,6 +52,7 @@ namespace OpenClips
             ThreadPool.QueueUserWorkItem(delegate { try { Captura.Disponibles(); } catch (Exception e) { Registro.Log(e.ToString()); } });
             if (File.Exists(Config.Ruta)) fecha = File.GetLastWriteTimeUtc(Config.Ruta);
             Registro.Log("OpenClips listo");
+            if (!File.Exists(Config.Ruta)) { Config.Editar(delegate { }); AbrirAjustes(); } // primera vez: que se vea que esta abierto
         }
 
         void Decir(string t, string d, int ms) { if (c.Avisos) aviso.Mostrar(t, d, actual != null ? actual.Ventana : IntPtr.Zero, ms); }
