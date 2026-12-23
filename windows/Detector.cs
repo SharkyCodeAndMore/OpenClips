@@ -3,7 +3,7 @@ using System.IO;
 
 namespace OpenClips
 {
-    public class Hallazgo { public IntPtr Ventana; public uint Pid; public string Exe, Nombre; public bool Nuevo, Escritorio, Consola; }
+    public class Hallazgo { public IntPtr Ventana; public uint Pid; public string Exe, Nombre, Linea; public bool Nuevo, Escritorio, Consola; }
 
     // Decide si la ventana que esta al frente es un juego.
     public class Detector
@@ -27,7 +27,7 @@ namespace OpenClips
                 {
                     Nada(); var k = c.Buscar(o.Clave);
                     if (!o.ConSenal || k != null && k.Ignorar) return null;
-                    var z = Hacer(h, o.Pid, o.Clave, k != null ? k.Nombre : o.Nombre, k == null); z.Consola = true; return z;
+                    var z = Hacer(h, o.Pid, o.Clave, k != null ? k.Nombre : o.Nombre, k == null); z.Consola = true; z.Linea = o.Audio; return z;
                 }
             }
             Nativo.RECT r; Nativo.GetClientRect(h, out r);

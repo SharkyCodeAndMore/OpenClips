@@ -89,10 +89,26 @@ namespace OpenClips
                     var k = new PROPERTYKEY { g = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), id = 14 };
                     s.GetValue(ref k, out v);
                     r.Add(new KeyValuePair<string, string>(id, v.vt == 31 ? Marshal.PtrToStringUni(v.p) : id));
+                    if (v.vt == 31) Marshal.FreeCoTaskMem(v.p);
                 }
             }
             catch (Exception e) { Registro.Log("Lista de microfonos: " + e.Message); }
             return r;
+        }
+
+        // Entrada de audio con ese nombre, o "" si no esta. El nombre puede traer al final el identificador USB, " (3188:1000)".
+        public static string PorNombre(string n)
+        {
+            n = System.Text.RegularExpressions.Regex.Replace(n ?? "", @"\s*\([0-9a-fA-F]{4}:[0-9a-fA-F]{4}\)\s*$", "").Trim();
+            if (n.Length > 0) foreach (var k in Lista()) if (string.Equals(k.Value.Trim(), n, StringComparison.OrdinalIgnoreCase)) return k.Key;
+            return "";
+        }
+
+        // Exactamente esa entrada: si falta, null. Nunca otra, porque seria el microfono.
+        internal static IMMDevice Solo(string id)
+        {
+            IMMDevice d; uint est;
+            return Enum().GetDevice(id, out d) == 0 && d.GetState(out est) == 0 && est == 1 ? d : null;
         }
 
         // El elegido si esta conectado; si no, el predeterminado de Windows.
@@ -120,6 +136,8 @@ namespace OpenClips
         readonly string nombre;
         readonly Func<uint> pid;      // proceso a escuchar
         readonly Func<string> mic;    // o microfono a usar
+        public Func<string> Linea;    // nombre de la capturadora que trae este sonido, si hay; si falla, se escucha el proceso
+        string lineaMala;             // la que no se pudo abrir
         volatile bool vivo;
         Thread hilo;
 
@@ -138,7 +156,7 @@ namespace OpenClips
         {
             Parar();
             Pista.Preparar(segundos);
-            vivo = true;
+            vivo = true; lineaMala = null;
             hilo = new Thread(Bucle) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = nombre };
             hilo.SetApartmentState(ApartmentState.MTA);
             hilo.Start();
@@ -181,10 +199,37 @@ namespace OpenClips
             finally { Marshal.FreeHGlobal(par); Marshal.FreeHGlobal(pv); }
         }
 
+        const uint DeEntradaFlags = 0x00040000 | 0x80000000 | 0x08000000; // eventos, conversion automatica
+        static IAudioClient DeEntrada(IMMDevice d)
+        {
+            if (d == null) throw new Exception("desconectado");
+            var iid = typeof(IAudioClient).GUID; object o;
+            Ok(d.Activate(ref iid, 23, IntPtr.Zero, out o), "Activar");
+            return (IAudioClient)o;
+        }
+
+        // El sonido de la capturadora llega antes que la imagen que muestra la ventana de OpenCapture.
+        // Medido con una UGREEN 25773 y el menu de la Switch: 34 clics, mediana de 26 ms.
+#if PRUEBA
+        static double AtrasoLinea { get { return double.Parse(Environment.GetEnvironmentVariable("OPENCLIPS_ATRASO") ?? "0.026", System.Globalization.CultureInfo.InvariantCulture); } }
+#else
+        const double AtrasoLinea = 0.026;
+#endif
+        string avisado;
+        void Avisar(string s) { if (s != avisado) { avisado = s; Registro.Log("Audio " + nombre + ": " + s); } }
+
         void Capturar()
         {
-            uint p = 0; string id = ""; IAudioClient cli; uint flags;
-            if (pid != null)
+            uint p = 0; string id = "", linea = Linea != null ? Linea() ?? "" : "", entrada = ""; IAudioClient cli = null; uint flags = 0; double atraso = 0;
+            if (linea != "" && linea != lineaMala)
+            {
+                entrada = Microfonos.PorNombre(linea);
+                if (entrada == "") Avisar("no aparece " + linea + "; se graba el sonido de OpenCapture");
+                else try { cli = DeEntrada(Microfonos.Solo(entrada)); flags = DeEntradaFlags; atraso = AtrasoLinea; }
+                catch (Exception e) { entrada = ""; lineaMala = linea; Avisar("no se pudo abrir " + linea + " (" + e.Message + "); se graba el sonido de OpenCapture"); }
+            }
+            if (entrada != "") { }
+            else if (pid != null)
             {
                 p = pid(); if (p == 0) return;
                 cli = DeProceso(p, Excluir);
@@ -194,13 +239,12 @@ namespace OpenClips
             {
                 var d = Microfonos.Abrir(mic(), out id);
                 if (d == null) throw new Exception("no hay microfono");
-                var iid = typeof(IAudioClient).GUID; object o;
-                Ok(d.Activate(ref iid, 23, IntPtr.Zero, out o), "Activar");
-                cli = (IAudioClient)o;
-                flags = 0x00040000 | 0x80000000 | 0x08000000;    // eventos, conversion automatica
+                cli = DeEntrada(d); flags = DeEntradaFlags;
             }
             var f = new WAVEFORMATEX { Tag = 1, Ch = 2, Hz = 48000, Bits = 16, Align = 4, Bps = 192000 };
-            Ok(cli.Initialize(0, flags, 2000000, 0, ref f, IntPtr.Zero), "Iniciar");
+            int hi = cli.Initialize(0, flags, 2000000, 0, ref f, IntPtr.Zero);
+            if (hi < 0 && entrada != "") lineaMala = linea; // en la siguiente vuelta se escucha el proceso
+            Ok(hi, "Iniciar");
             using (var ev = new AutoResetEvent(false))
             {
                 Ok(cli.SetEventHandle(ev.SafeWaitHandle.DangerousGetHandle()), "Evento");
@@ -210,7 +254,7 @@ namespace OpenClips
                 double dif = Nativo.QpcASegundos();
                 Ok(cli.Start(), "Arrancar");
                 Estado = "ok";
-                Registro.Log("Audio " + nombre + ": capturando" + (p != 0 ? (Excluir ? " todo menos el proceso " : " proceso ") + p : ""));
+                Registro.Log("Audio " + nombre + ": capturando" + (entrada != "" ? " directo de " + linea : p != 0 ? (Excluir ? " todo menos el proceso " : " proceso ") + p : ""));
                 var m = new short[9600];
                 int rev = Environment.TickCount, ult = rev;
                 try
@@ -231,6 +275,7 @@ namespace OpenClips
                                 if (m.Length < n * 2) m = new short[n * 2];
                                 if ((fl & 2) != 0 || Silencio) Array.Clear(m, 0, (int)n * 2); else Marshal.Copy(dat, m, 0, (int)n * 2);
                                 double t = (qpc != 0 && (fl & 4) == 0) ? qpc / 1e7 + dif : Nativo.Ahora() - n / 48000.0;
+                                t += atraso;
                                 Pista.Agregar(m, (int)n, t);
                             }
                             Ok(cap.ReleaseBuffer(n), "Soltar");
@@ -238,8 +283,12 @@ namespace OpenClips
                         if (Environment.TickCount - rev > 3000)
                         {
                             rev = Environment.TickCount;
-                            if (pid == null && rev - ult > 5000) throw new Exception("dejo de mandar audio; se vuelve a abrir");
+                            if ((pid == null || entrada != "") && rev - ult > 5000) throw new Exception("dejo de mandar audio; se vuelve a abrir");
                             dif = Nativo.QpcASegundos();
+                            string ahora = Linea != null ? Linea() ?? "" : "";
+                            if (ahora != linea) return;
+                            if (entrada != "") continue;
+                            if (linea != "" && linea != lineaMala && Microfonos.PorNombre(linea) != "") return; // ya aparecio la capturadora
                             if (pid != null) { if (pid() != p) return; }
                             else { string otro; if (Microfonos.Abrir(mic(), out otro) != null && otro != id) return; }
                         }

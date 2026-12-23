@@ -11,7 +11,7 @@ namespace OpenClips
     {
         public const string Paginas = "https://github.com/SharkyCodeAndMore/OpenCapture/releases/latest";
         const string Prefijo = "opencapture:"; // en la lista de juegos, cada preajuste es "opencapture:" + su nombre
-        public uint Pid; public bool ConSenal; public string Clave, Nombre;
+        public uint Pid; public bool ConSenal; public string Clave, Nombre, Audio; // Audio: la entrada de Windows de su capturadora, desde OpenCapture 0.7.3
 
         static string Roaming { get { return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
 #if PRUEBA
@@ -52,8 +52,8 @@ namespace OpenClips
                 foreach (Dictionary<string, object> w in (System.Collections.IEnumerable)d["windows"])
                 {
                     if (Convert.ToInt64(w["hwnd"]) != h.ToInt64()) continue;
-                    object g; w.TryGetValue("game", out g); string juego = (g as string ?? "").Trim(), n = Nombres.Limpio(juego);
-                    return new Consola { Pid = pid, ConSenal = true.Equals(w["live"]), Clave = Prefijo + juego, Nombre = n.Length > 0 ? n : "OpenCapture" };
+                    object g, a; w.TryGetValue("game", out g); w.TryGetValue("audio", out a); string juego = (g as string ?? "").Trim(), n = Nombres.Limpio(juego);
+                    return new Consola { Pid = pid, ConSenal = true.Equals(w["live"]), Clave = Prefijo + juego, Nombre = n.Length > 0 ? n : "OpenCapture", Audio = (a as string ?? "").Trim() };
                 }
             }
             catch (Exception) { } // a medio escribir: se vuelve a leer en un segundo

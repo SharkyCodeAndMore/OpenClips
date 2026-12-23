@@ -33,7 +33,7 @@ namespace OpenClips
         {
             var h = aviso.Handle; // crea la ventana en este hilo
             mic = new FuenteAudio("microfono", null, delegate { return c.Microfono; });
-            juego = new FuenteAudio("juego", delegate { return actual != null && actual.Escritorio ? PidExcluido() : pidJuego; }, null);
+            juego = new FuenteAudio("juego", delegate { return actual != null && actual.Escritorio ? PidExcluido() : pidJuego; }, null) { Linea = delegate { var a = actual; return a != null ? a.Linea : null; } };
             voz = new FuenteAudio("voz", delegate { return Nativo.Raiz(c.ProgramasDeVoz); }, null);
             cap.AlEmpezar = delegate(double t0, double atraso, bool cero) { foreach (var f in new[] { mic, juego, voz }) f.Pista.Continuar(t0, atraso, cero); };
             var m = new ContextMenuStrip { ShowImageMargin = false, Renderer = new Oscuro(), BackColor = Color.FromArgb(16, 16, 16), ForeColor = Color.White };
@@ -267,6 +267,7 @@ namespace OpenClips
         {
             if (actual == null || !actual.Consola) return;
             var o = Consola.Leer(actual.Ventana); if (o == null) return;
+            actual.Linea = o.Audio;
             sinSenal = o.ConSenal ? 0 : sinSenal + 1;
             if (sinSenal > 10 && grab == null) { Terminar(); return; }
             if (string.Equals(o.Clave, actual.Exe, StringComparison.OrdinalIgnoreCase)) return;
