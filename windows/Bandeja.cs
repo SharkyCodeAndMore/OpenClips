@@ -505,6 +505,7 @@ namespace OpenClips
                 {
                     Config.Cargar(); // pone el idioma
                     Registro.Log("Falta ffmpeg.exe junto a OpenClips.exe");
+                    if (actualizado) Actualizador.Funciona(); // abrio bien: que la anterior no la quite mientras descarga
                     if (!Falta.Resolver()) return 0;
 #if PRUEBA
                     if (Environment.GetEnvironmentVariable("OPENCLIPS_SOLO") == "falta") return 7;
