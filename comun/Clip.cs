@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+
+namespace OpenClips
+{
+    public static class Ffmpeg
+    {
+        static string ruta;
+        public static string Ruta
+        {
+            get
+            {
+                if (ruta != null) return ruta;
+                string junto = Path.Combine(Config.Dir, "ffmpeg.exe");
+                return ruta = File.Exists(junto) ? junto : "ffmpeg";
+            }
+        }
+        public static ProcessStartInfo Info(string args)
+        {
+            return new ProcessStartInfo(Ruta, args)
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8
+            };
+        }
+    }
+
+    public static class Clip
+    {
+        // Une el video ya codificado con las pistas elegidas: mezcla, microfono, juego y voz.
+        public static string Guardar(BuferVideo video, PistaAudio mic, PistaAudio juego, PistaAudio voz, string nombre, Config c)
+        {
+            string id = Guid.NewGuid().ToString("N");
+            string tmp = Path.Combine(Path.GetTempPath(), "openclips-" + id);
+            string parcial = null;
+            Directory.CreateDirectory(tmp);
+            try
+            {
+                double ini, fin;
+                var trozos = video.Tomar(1.0 / c.Fps, out ini, out fin);
+                if (trozos == null) return null;
+                var fuentes = new List<KeyValuePair<string, PistaAudio>>(); var vol = new List<int>();
+                if (c.GrabarMic) { fuentes.Add(new KeyValuePair<string, PistaAudio>("Microfono", mic)); vol.Add(c.VolMic); }
+                if (c.GrabarJuego) { fuentes.Add(new KeyValuePair<string, PistaAudio>("Juego", juego)); vol.Add(c.VolJuego); }
+                if (c.GrabarVoz) { fuentes.Add(new KeyValuePair<string, PistaAudio>("Discord", voz)); vol.Add(c.VolVoz); }
+                int n = fuentes.Count;
+                for (int i = 0; i < n; i++) File.WriteAllBytes(Path.Combine(tmp, (i + 1) + ".pcm"), fuentes[i].Value.Extraer(ini, fin));
+
+                string dir = Path.Combine(c.Carpeta, nombre);
+                Directory.CreateDirectory(dir);
+                string baseNombre = nombre + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss");
+                string final = Path.Combine(dir, baseNombre + ".mp4");
+                for (int i = 2; File.Exists(final); i++) final = Path.Combine(dir, baseNombre + " (" + i + ").mp4");
+                parcial = Path.Combine(dir, "." + id + ".mp4");
+
+                var a = new StringBuilder("-hide_banner -loglevel error -y -f mpegts -i pipe:0");
+                for (int i = 1; i <= n; i++) a.Append(" -f s16le -ar 48000 -ac 2 -i \"" + Path.Combine(tmp, i + ".pcm") + "\"");
+                bool mezcla = n > 0 && c.Pistas != "separadas", sueltas = c.Pistas != "mezcla";
+                var t = new List<string>();
+                if (n > 0)
+                {
+                    // Volumen de cada fuente, con limitador para que subirla no sature.
+                    a.Append(" -filter_complex \"");
+                    for (int i = 0; i < n; i++)
+                    {
+                        a.Append((i > 0 ? ";" : "") + "[" + (i + 1) + ":a]volume=" + (vol[i] / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                        if (vol[i] > 100) a.Append(",alimiter=limit=0.95:level=0:latency=1");
+                        a.Append(mezcla && sueltas ? ",asplit=2[x" + i + "][s" + i + "]" : mezcla ? "[x" + i + "]" : "[s" + i + "]");
+                    }
+                    if (mezcla)
+                    {
+                        a.Append(";"); for (int i = 0; i < n; i++) a.Append("[x" + i + "]");
+                        a.Append("amix=inputs=" + n + ":normalize=0,alimiter=limit=0.95:level=0:latency=1[m]");
+                        t.Add("Mezcla");
+                    }
+                    a.Append("\"");
+                }
+                a.Append(" -map 0:v" + (mezcla ? " -map [m]" : ""));
+                if (sueltas) for (int i = 0; i < n; i++) { a.Append(" -map [s" + i + "]"); t.Add(fuentes[i].Key); }
+                a.Append(" -c:v copy -c:a aac -b:a 192k -ar 48000");
+                if (c.Formato == "hevc") a.Append(" -tag:v hvc1");
+                for (int i = 0; i < t.Count; i++)
+                    a.Append(" -metadata:s:a:" + i + " title=" + t[i] + " -metadata:s:a:" + i + " handler_name=" + t[i]
+                           + " -disposition:a:" + i + " " + (i == 0 ? "default" : "0"));
+                a.Append(" \"" + parcial + "\"");
+                var info = Ffmpeg.Info(a.ToString()); info.RedirectStandardInput = true;
+                using (var p = Process.Start(info))
+                {
+                    var leer = p.StandardError.ReadToEndAsync();
+                    try // el video va directo de la RAM a FFmpeg, sin archivo temporal
+                    {
+                        var s = p.StandardInput.BaseStream;
+                        foreach (var d in trozos) s.Write(d.Array, d.Offset, d.Count);
+                        s.Flush(); p.StandardInput.Close();
+                    }
+                    catch (IOException) { }
+                    string err = leer.Result;
+                    p.WaitForExit();
+                    if (p.ExitCode != 0) throw new Exception("FFmpeg: " + err.Trim());
+                    if (err.Length > 0) Registro.Log("Aviso al unir: " + err.Trim());
+                }
+                File.Move(parcial, final);
+                Registro.Log("Clip " + (fin - ini).ToString("0.0") + " s: " + final);
+                return final;
+            }
+            finally
+            {
+                video.Soltar();
+                try { Directory.Delete(tmp, true); } catch { }
+                if (parcial != null) try { File.Delete(parcial); } catch { }
+            }
+        }
+    }
+}

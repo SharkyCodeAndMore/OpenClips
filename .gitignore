@@ -1,0 +1,6 @@
+dist/
+*.exe
+*.ico
+*.log
+config.json
+pruebas.txt
