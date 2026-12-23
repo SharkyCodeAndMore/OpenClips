@@ -424,7 +424,7 @@ namespace OpenClips
             Item(m, Consola.Instalada != null ? Txt.T("Abrir OpenCapture") : Txt.T("¿Juegas en consola? Usa OpenCapture"), Consola.Abrir, true);
             Item(m, Txt.T("Ajustes"), AbrirAjustes, true);
             m.Items.Add(new ToolStripSeparator());
-            Item(m, Txt.T("Salir"), delegate { var g = grab; Terminar(); ico.Visible = false; if (g != null) g.Esperar(60000); Registro.Log("Salir"); ExitThread(); }, true);
+            Item(m, Txt.T("Salir"), delegate { var g = grab; Terminar(); ico.Visible = false; if (g != null) g.Esperar(60000); Actualizador.CerrarOtros(); Registro.Log("Salir"); ExitThread(); }, true);
         }
         static void Item(ContextMenuStrip m, string s, Action a, bool si)
         {

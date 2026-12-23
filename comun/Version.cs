@@ -8,6 +8,6 @@ namespace OpenClips
 {
     public static partial class Actualizador
     {
-        public const string Numero = "0.4.0"; // debe coincidir con la etiqueta de GitHub, por ejemplo v0.3.0
+        public const string Numero = "0.4.1"; // debe coincidir con la etiqueta de GitHub, por ejemplo v0.3.0
     }
 }

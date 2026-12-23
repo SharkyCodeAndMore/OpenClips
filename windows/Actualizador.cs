@@ -111,7 +111,7 @@ namespace OpenClips
         }
 
         // Cierra las demas ventanas de este mismo programa. Devuelve si habia alguna.
-        static bool CerrarOtros()
+        public static bool CerrarOtros()
         {
             bool hubo = false; int mio = Process.GetCurrentProcess().Id;
             foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(yo)))
