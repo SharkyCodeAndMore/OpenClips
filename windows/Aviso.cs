@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.IO;
-using System.Media;
 using System.Windows.Forms;
 
 namespace OpenClips
@@ -76,24 +75,17 @@ namespace OpenClips
             using (var l = new Pen(Color.FromArgb(60, 60, 60))) g.DrawRectangle(l, 0, 0, Width - 1, Height - 1);
         }
 
-        static readonly System.Collections.Generic.Dictionary<string, SoundPlayer> tonos = new System.Collections.Generic.Dictionary<string, SoundPlayer>();
+        static readonly System.Collections.Generic.Dictionary<string, short[]> tonos = new System.Collections.Generic.Dictionary<string, short[]>();
         public static void Sonar(string cual)
         {
-            try
-            {
-                SoundPlayer s;
-                if (!tonos.TryGetValue(cual, out s)) tonos[cual] = s = Tono(cual);
-                s.Play();
-            }
-            catch { }
+            short[] s; lock (tonos) if (!tonos.TryGetValue(cual, out s)) tonos[cual] = s = Tono(cual);
+            Altavoz.Tocar(s);
         }
         // suave: dos notas graves y redondas; gota: una nota corta que sube; clic: un toque seco.
-        static SoundPlayer Tono(string cual)
+        static short[] Tono(string cual)
         {
-            int hz = 44100; double dura = cual == "clic" ? 0.05 : cual == "gota" ? 0.16 : 0.42;
-            int n = (int)(hz * dura); var m = new MemoryStream(); var w = new BinaryWriter(m);
-            w.Write(0x46464952); w.Write(36 + n * 2); w.Write(0x45564157); w.Write(0x20746D66); w.Write(16);
-            w.Write((short)1); w.Write((short)1); w.Write(hz); w.Write(hz * 2); w.Write((short)2); w.Write((short)16); w.Write(0x61746164); w.Write(n * 2);
+            int hz = Altavoz.Hz; double dura = cual == "clic" ? 0.05 : cual == "gota" ? 0.16 : 0.42;
+            int n = (int)(hz * dura); var m = new short[n];
             double fase = 0;
             for (int i = 0; i < n; i++)
             {
@@ -103,9 +95,9 @@ namespace OpenClips
                 else if (cual == "error") y = Nota(x, 196) + Nota(x - 0.12, 165);
                 else y = Nota(x, 392) * 0.8 + Nota(x - 0.09, 523.25);
                 y *= Math.Min(1, (dura - x) * 60); // sin chasquido al final
-                w.Write((short)(y * 4200));
+                m[i] = (short)(y * 4200);
             }
-            m.Position = 0; var s = new SoundPlayer(m); s.Load(); return s;
+            return m;
         }
         static double Nota(double x, double f)
         { return x < 0 ? 0 : (Math.Sin(2 * Math.PI * f * x) + 0.15 * Math.Sin(4 * Math.PI * f * x)) * Math.Min(1, x * 90) * Math.Exp(-x * 11); }

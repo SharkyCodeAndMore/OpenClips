@@ -25,6 +25,7 @@ namespace OpenClips
         public bool Reemplazar; // al cerrar, cambiar por la version descargada
         Hallazgo actual; bool pausada, silencio, guardando, midiendo, cerrando, pendiente; uint pidJuego; int sinVentana, vuelve; Nativo.RECT tam, medida;
         int ultClip, ultMic, ultGrabar; bool abajoClip, abajoMic, abajoGrabar;
+        EventWaitHandle pedirClip; RegisteredWaitHandle esperaClip; int sinSenal, sinAudio;
         Grabacion grab; // grabacion continua en curso o cerrandose
         Tecla tClip, tMic, tGrabar;
 
@@ -54,6 +55,10 @@ namespace OpenClips
             };
             ThreadPool.QueueUserWorkItem(delegate { try { Captura.Disponibles(); } catch (Exception e) { Registro.Log(e.ToString()); } });
             if (File.Exists(Config.Ruta)) fecha = File.GetLastWriteTimeUtc(Config.Ruta);
+            // "OpenClips.exe --guardar" despierta este evento.
+            pedirClip = new EventWaitHandle(false, EventResetMode.AutoReset, Actualizador.Prefijo + "Guardar");
+            esperaClip = ThreadPool.RegisterWaitForSingleObject(pedirClip, delegate { try { aviso.BeginInvoke((Action)delegate { Pulsada(1); }); } catch (InvalidOperationException) { } }, null, -1, false);
+            Consola.Presentarse(); FuenteAudio.Calentar();
             Registro.Log("OpenClips listo, version " + Actualizador.Numero);
             if (Actualizador.Estado != "pedida") Actualizador.Estado = "";
             if (actualizado || fallo)
@@ -122,6 +127,7 @@ namespace OpenClips
                     else if (!cap.Activa) cap.Iniciar(actual.Ventana, c, true);
                     else if (Nativo.GetClientRect(actual.Ventana, out medida) && medida.R >= 320 && medida.B >= 180) { tam = medida; cap.Vigilar(); }
                 }
+                RevisarConsola(); RevisarAudio();
                 Intentar(true);
                 if (actual == null && c.Escritorio && !guardando)
                     Empezar(new Hallazgo { Ventana = Nativo.GetDesktopWindow(), Nombre = Txt.T("Escritorio"), Escritorio = true });
@@ -157,7 +163,7 @@ namespace OpenClips
                 avisarNueva = false; if (cuadro != null) cuadro.Close();
                 cuadro = new AvisoNueva(nueva.Version, Actualizar); cuadro.FormClosed += delegate { cuadro = null; }; cuadro.Show();
             }
-            if (descargada) { Reemplazar = true; Terminar(); teclas.DestroyHandle(); // suelta las teclas para la version nueva
+            if (descargada) { Reemplazar = true; Terminar(); teclas.DestroyHandle(); esperaClip.Unregister(null); pedirClip.Dispose(); // suelta las teclas para la version nueva
                 ico.Visible = false; Registro.Log("Cambio a la version " + nueva.Version); ExitThread(); return; }
             if (pedida && nueva != null && !bajando)
             {
@@ -231,7 +237,11 @@ namespace OpenClips
             {
                 var h = detector.Revisar(c, tic);
                 if (h == null) return;
-                if (actual != null && h.Pid == actual.Pid)
+                if (actual != null && h.Pid == actual.Pid && h.Consola && actual.Consola && h.Ventana != actual.Ventana)
+                {
+                    if (grab != null && Nativo.IsWindow(actual.Ventana)) return; // otra ventana de OpenCapture: no cortar la grabacion
+                }
+                else if (actual != null && h.Pid == actual.Pid)
                 {
                     if (h.Ventana != actual.Ventana && !Nativo.IsWindow(actual.Ventana)) { actual.Ventana = h.Ventana; pausada = false; cap.Iniciar(h.Ventana, c, true); }
                     return;
@@ -241,6 +251,31 @@ namespace OpenClips
                 Empezar(h);
             }
             catch (Exception e) { Registro.Log("Deteccion: " + e); }
+        }
+
+        // Si el sonido del juego no abre, casi siempre es un permiso pendiente del antivirus.
+        void RevisarAudio()
+        {
+            if (actual == null || pausada || !c.GrabarJuego || juego.Estado == "ok") { sinAudio = 0; return; }
+            if (++sinAudio != 8) return;
+            Registro.Log("El audio del juego no abre");
+            Decir(Txt.T("Tus clips van a salir sin el sonido del juego"), Txt.T("Revisa si tu antivirus está pidiendo permiso para OpenClips"), 8000);
+        }
+
+        // OpenCapture cambio de preajuste o se quedo sin senal.
+        void RevisarConsola()
+        {
+            if (actual == null || !actual.Consola) return;
+            var o = Consola.Leer(actual.Ventana); if (o == null) return;
+            sinSenal = o.ConSenal ? 0 : sinSenal + 1;
+            if (sinSenal > 10 && grab == null) { Terminar(); return; }
+            if (string.Equals(o.Clave, actual.Exe, StringComparison.OrdinalIgnoreCase)) return;
+            var j = c.Buscar(o.Clave);
+            if (j != null && j.Ignorar) { Terminar(); return; }
+            actual.Exe = o.Clave; actual.Nombre = j != null ? j.Nombre : o.Nombre;
+            if (j == null) Recordar(actual);
+            Registro.Log("OpenCapture cambio a: " + actual.Nombre); Pintar();
+            Decir(Txt.T("Grabando {0}", actual.Nombre), Txt.T("Presiona {0} para guardar un clip", c.TeclaClip), 3000);
         }
 
         void Recordar(Hallazgo h)
@@ -256,9 +291,9 @@ namespace OpenClips
 
         void Empezar(Hallazgo h)
         {
-            actual = h; pidJuego = h.Pid; pausada = false;
+            actual = h; pidJuego = h.Pid; pausada = false; sinSenal = 0;
             Registro.Log(h.Escritorio ? "Grabando el escritorio" : "Juego: " + h.Nombre + " (" + h.Exe + ", proceso " + h.Pid + ")");
-            cap.SoloMonitor = juego.Excluir = h.Escritorio;
+            cap.SoloMonitor = juego.Excluir = h.Escritorio; cap.SoloVentana = h.Consola;
             if (h.Escritorio) latido.Encender(); else latido.Apagar();
             cap.Iniciar(h.Ventana, c, true);
             double s = c.Segundos + 20;
@@ -380,12 +415,13 @@ namespace OpenClips
                 Item(m, Txt.T("Probar qué gráfica graba mejor"), Medir, !midiendo && grab == null);
                 Item(m, Txt.T("Esto no es un juego, no lo grabes"), delegate { string e = actual.Exe; Config.Editar(delegate(Config x) { x.Buscar(e).Ignorar = true; }); }, true);
             }
-            else if (detector.UltimoExe != null)
+            else if (detector.UltimoExe != null && Nativo.IsWindow(detector.UltimaVentana)) // solo si sigue abierto
             {
                 string e = detector.UltimoExe, t = Nombres.DeTienda(e) ?? Nombres.DePrograma(e, detector.UltimoTitulo);
-                Item(m, Txt.T("Grabar este programa: {0}", t), delegate { Recordar(new Hallazgo { Exe = e, Nombre = t }); }, true);
+                Item(m, Txt.T("Grabar este programa: {0}", t.Length > 40 ? t.Substring(0, 40).Trim() + "..." : t), delegate { Recordar(new Hallazgo { Exe = e, Nombre = t }); }, true);
             }
             if (nueva != null) Item(m, Txt.T("Actualizar a la versión {0}", nueva.Version), Actualizar, !pedida);
+            Item(m, Consola.Instalada != null ? Txt.T("Abrir OpenCapture") : Txt.T("¿Juegas en consola? Usa OpenCapture"), Consola.Abrir, true);
             Item(m, Txt.T("Ajustes"), AbrirAjustes, true);
             m.Items.Add(new ToolStripSeparator());
             Item(m, Txt.T("Salir"), delegate { var g = grab; Terminar(); ico.Visible = false; if (g != null) g.Esperar(60000); Registro.Log("Salir"); ExitThread(); }, true);
@@ -443,6 +479,12 @@ namespace OpenClips
         static int Main(string[] a)
         {
             if (a.Length == 1 && a[0] == "--probar") return 0; // la version anterior comprueba que esta abre
+            if (a.Length > 0 && a[0] == "--guardar") // le pide el clip a la que ya esta abierta; si no hay, no hace nada
+            {
+                EventWaitHandle g;
+                if (EventWaitHandle.TryOpenExisting(Actualizador.Prefijo + "Guardar", out g)) using (g) g.Set();
+                return 0;
+            }
             if (a.Length == 2 && a[0] == "--icono") { Icono.GuardarIco(a[1]); return 0; }
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) { Registro.Log("ERROR " + e.ExceptionObject); };
             bool ajustes = a.Length > 0 && a[0] == "--ajustes", libre;

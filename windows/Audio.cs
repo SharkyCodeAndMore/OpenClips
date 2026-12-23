@@ -125,6 +125,15 @@ namespace OpenClips
 
         public FuenteAudio(string nombre, Func<uint> pid, Func<string> mic) { this.nombre = nombre; this.pid = pid; this.mic = mic; }
 
+        // Algunos antivirus (Kaspersky) dejan en silencio o detenida la primera escucha de un programa nuevo hasta dar permiso.
+        // Se pide al abrir la app, sin guardar nada, para que no toque a media partida.
+        public static void Calentar()
+        {
+            uint yo = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            var f = new FuenteAudio("preparacion", delegate { return yo; }, null) { Excluir = true };
+            new Thread(delegate() { f.Iniciar(1); Thread.Sleep(12000); f.Parar(); }) { IsBackground = true }.Start();
+        }
+
         public void Iniciar(double segundos)
         {
             Parar();

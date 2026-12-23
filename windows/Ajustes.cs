@@ -163,7 +163,7 @@ namespace OpenClips
             revisa = new Button { Content = Txt.T("Buscar ahora"), HorizontalAlignment = HorizontalAlignment.Right }; revisa.Click += delegate { BuscarNueva(true); };
             version = Fila(Txt.T("Versión {0}", Actualizador.Numero), " ", revisa); Version();
             Interruptor(Txt.T("Mostrar avisos"), Txt.T("El cuadrito que sale en la esquina. No se ve en tus clips"), c.Avisos, delegate(bool v) { Poner(delegate(Config x) { x.Avisos = v; }); });
-            Segmentos(Txt.T("Sonido al guardar un clip"), Txt.T("Haz clic en uno para escucharlo"), c.Sonido ? c.Tono : "", new object[] { "suave", Txt.T("Suave"), "gota", Txt.T("Gota"), "clic", Txt.T("Clic"), "", Txt.T("Ninguno") }, delegate(Config x, object v) { x.Sonido = (string)v != ""; if (x.Sonido) { x.Tono = (string)v; Aviso.Sonar(x.Tono); } });
+            Segmentos(Txt.T("Sonido al guardar un clip"), Txt.T("Haz clic en uno para escucharlo"), c.Sonido ? c.Tono : "", new object[] { "suave", Txt.T("Suave"), "gota", Txt.T("Gota"), "clic", Txt.T("Clic"), "", Txt.T("Ninguno") }, delegate(Config x, object v) { x.Sonido = (string)v != ""; if (x.Sonido) x.Tono = (string)v; }, delegate(object v) { if ((string)v != "") Aviso.Sonar((string)v); });
 
             Titulo(Txt.T("Juegos"));
             raiz.Children.Add(new TextBlock { Text = Txt.T("No tienes que hacer nada: abre tu juego y OpenClips empieza a grabar solo. Si con alguno no pasa, agrégalo aquí una vez y ya lo va a reconocer siempre."), Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 6) });
@@ -189,6 +189,11 @@ namespace OpenClips
             var botones = new StackPanel { Orientation = Orientation.Horizontal }; botones.Children.Add(abiertos); botones.Children.Add(buscar);
             Fila(Txt.T("Agregar un juego"), Txt.T("Lo más fácil: ábrelo primero y elígelo de la lista"), botones);
             raiz.Children.Add(lista); Juegos(lista);
+
+            Titulo(Txt.T("Consola"));
+            var consola = new Button { Content = Consola.Instalada != null ? Txt.T("Abrir OpenCapture") : Txt.T("Descargar OpenCapture"), HorizontalAlignment = HorizontalAlignment.Right };
+            consola.Click += delegate { Consola.Abrir(); };
+            Fila(Txt.T("¿Juegas en consola? Usa OpenCapture"), Txt.T("Ves tu consola en la PC con una capturadora y OpenClips guarda los clips"), consola);
         }
 
         void Agregar(string exe, string nombre)
@@ -222,7 +227,7 @@ namespace OpenClips
             foreach (var j0 in c.Juegos)
             {
                 var j = j0;
-                var g = new Grid { Margin = new Thickness(0, 8, 0, 0), ToolTip = j.Exe };
+                var g = new Grid { Margin = new Thickness(0, 8, 0, 0), ToolTip = !Consola.EsClave(j.Exe) ? j.Exe : Consola.Preajuste(j.Exe) == "" ? Txt.T("OpenCapture, sin preajuste") : Txt.T("Preajuste de OpenCapture: {0}", Consola.Preajuste(j.Exe)) };
                 g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var t = new TextBox { Text = j.Nombre, Opacity = j.Ignorar ? 0.45 : 1 };
                 t.LostFocus += delegate
@@ -264,14 +269,16 @@ namespace OpenClips
             raiz.Children.Add(new Border { Child = g, BorderBrush = new SolidColorBrush(Color.FromRgb(28, 28, 28)), BorderThickness = new Thickness(0, 0, 0, 1) });
             return det;
         }
-        void Segmentos(string t, string d, object valor, object[] op, Action<Config, object> f)
+        void Segmentos(string t, string d, object valor, object[] op, Action<Config, object> f, Action<object> oir = null)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i = 0; i < op.Length; i += 2)
             {
                 object v = op[i];
                 var r = new RadioButton { Content = op[i + 1], GroupName = t, Style = (Style)w.FindResource("Seg"), IsChecked = v.Equals(valor) };
-                r.Checked += delegate { Poner(delegate(Config x) { f(x, v); }); };
+                bool recien = false;
+                r.Checked += delegate { recien = true; if (oir != null) oir(v); Poner(delegate(Config x) { f(x, v); }); };
+                r.Click += delegate { if (!recien && oir != null) oir(v); recien = false; }; // repetir el que ya esta elegido
                 p.Children.Add(r);
             }
             Fila(t, d, new Border { Child = p, Style = (Style)w.FindResource("Marco") });

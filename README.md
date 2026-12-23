@@ -32,6 +32,9 @@ Todas se cambian en Ajustes (doble clic en el icono). Por defecto los clips van 
 - Si puedes, juega en **ventana sin bordes**: al hacer Alt+Tab sigue grabando el juego. En pantalla completa, el juego se minimiza y la grabación se pausa hasta que vuelvas.
 - "Grabar también sin juego" sirve para sacar clips de tu escritorio. Viene apagado.
 - Nada se guarda en el disco hasta que presionas la tecla.
+- ¿Juegas en consola? Con [OpenCapture](https://github.com/SharkyCodeAndMore/OpenCapture) la ves en la PC y OpenClips guarda los clips, con una carpeta para cada preajuste.
+- `OpenClips.exe --guardar` guarda un clip desde otro programa, si OpenClips está abierta.
+- Si tu antivirus pregunta si OpenClips puede grabar audio, permítelo: mientras no respondas, tus clips pueden salir sin sonido. Puede volver a preguntar después de cada actualización.
 - Si con un juego no empieza a grabar solo, agrégalo en Ajustes > Juegos.
 
 ## Compilar

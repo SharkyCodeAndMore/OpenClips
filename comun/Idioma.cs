@@ -20,6 +20,15 @@ namespace OpenClips
 
         static readonly Dictionary<string, string[]> tabla = new Dictionary<string, string[]>
         {
+            { "Tus clips van a salir sin el sonido del juego", new[] { "Your clips won't have the game's sound", "Tes clips n'auront pas le son du jeu" } },
+            { "Revisa si tu antivirus está pidiendo permiso para OpenClips", new[] { "Check if your antivirus is asking for permission for OpenClips", "Regarde si ton antivirus demande une autorisation pour OpenClips" } },
+            { "Consola", new[] { "Console", "Console" } },
+            { "Abrir OpenCapture", new[] { "Open OpenCapture", "Ouvrir OpenCapture" } },
+            { "Descargar OpenCapture", new[] { "Download OpenCapture", "Télécharger OpenCapture" } },
+            { "¿Juegas en consola? Usa OpenCapture", new[] { "Playing on console? Use OpenCapture", "Tu joues sur console ? Utilise OpenCapture" } },
+            { "Ves tu consola en la PC con una capturadora y OpenClips guarda los clips", new[] { "See your console on the PC with a capture card, and OpenClips saves the clips", "Vois ta console sur le PC avec une carte d'acquisition, et OpenClips garde les clips" } },
+            { "OpenCapture, sin preajuste", new[] { "OpenCapture, no preset", "OpenCapture, sans préréglage" } },
+            { "Preajuste de OpenCapture: {0}", new[] { "OpenCapture preset: {0}", "Préréglage d'OpenCapture : {0}" } },
             { "Tecla para grabar de corrido", new[] { "Key to record nonstop", "Touche pour filmer en continu" } },
             { "Una vez para empezar y otra para detener", new[] { "Once to start, again to stop", "Une fois pour démarrer, une autre pour arrêter" } },
             { "Grabando de corrido, unos {0} GB por hora.", new[] { "Recording nonstop takes about {0} GB per hour.", "En continu, environ {0} Go par heure." } },

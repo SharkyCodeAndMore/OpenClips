@@ -12,6 +12,7 @@ namespace OpenClips
         public readonly BuferVideo Bufer = new BuferVideo();
         public string Descripcion = "";
         public bool SoloMonitor;       // escritorio: no hay ventana de juego
+        public bool SoloVentana;       // OpenCapture: nunca el monitor completo
         public Action<double, double, bool> AlEmpezar; // hora real, atraso del bufer, si empieza de cero
         double ultimoDato;
         Process p; Thread lector;
@@ -50,6 +51,9 @@ namespace OpenClips
         public static void Tamano(IntPtr h, Config c, out int w, out int a)
         {
             Nativo.RECT r; Nativo.GetClientRect(h, out r);
+            uint pid; Nativo.GetWindowThreadProcessId(h, out pid);
+            // OpenCapture pasa de ventana a pantalla completa a cada rato: siempre al tamano del monitor, para no cortar el bufer.
+            if (Consola.Es(Nativo.RutaDe(pid))) { var m = System.Windows.Forms.Screen.FromHandle(h).Bounds; r.R = m.Width; r.B = m.Height; }
             w = Math.Max(r.R, 2); a = Math.Max(r.B, 2);
             if (c.Alto > 0 && a > c.Alto) { w = (int)Math.Round(w * (double)c.Alto / a); a = c.Alto; }
             w &= ~1; a &= ~1;
@@ -86,9 +90,9 @@ namespace OpenClips
             Detener();
             ventana = h; cfg = c;
             if (deNuevo) intento = 0;
-            string g = Elegida(c); bool mon = SoloMonitor || c.Fuente == "monitor";
+            string g = Elegida(c); bool mon = SoloMonitor || !SoloVentana && c.Fuente == "monitor";
             // Plan B, C y D: monitor completo, otra grafica, y ambas cosas.
-            if (intento % 2 == 1 && !SoloMonitor) mon = !mon;
+            if (intento % 2 == 1 && !SoloMonitor && !SoloVentana) mon = !mon;
             if (intento >= 2) { var d = Disponibles(); int i = Array.IndexOf(d, g); g = d.Length > 1 ? d[(i + 1) % d.Length] : "cpu"; }
             Bufer.Segundos = c.Segundos;
             double t0 = Nativo.Ahora();
