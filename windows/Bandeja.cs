@@ -75,9 +75,20 @@ namespace OpenClips
         void PonerTeclas(bool avisar)
         {
             tClip = Tecla.Leer(c.TeclaClip); tMic = Tecla.Leer(c.TeclaMic); tGrabar = Tecla.Leer(c.TeclaGrabar);
+            // Justo despues de actualizar, la version anterior tarda unos segundos en soltarlas: se reintenta antes de avisar.
+            for (int i = 0; i < 3; i++) faltan[i] = true;
+            avisarTeclas = avisar; intentosTeclas = 0; FaltanTeclas();
+        }
+        readonly bool[] faltan = new bool[3]; bool avisarTeclas; int intentosTeclas;
+        void FaltanTeclas()
+        {
             var s = new[] { c.TeclaClip, c.TeclaMic, c.TeclaGrabar }; string mal = null;
-            for (int i = 0; i < 3; i++) if (!teclas.Poner(i + 1, s[i])) { mal = mal ?? s[i]; Registro.Log("Tecla ocupada por otro programa: " + s[i]); }
-            if (mal != null && avisar) Decir(Txt.T("{0} no va a funcionar", mal), Txt.T("Otro programa ya usa esa tecla. Elige otra en Ajustes"), 5000);
+            for (int i = 0; i < 3; i++) if (faltan[i]) { faltan[i] = !teclas.Poner(i + 1, s[i]); if (faltan[i]) mal = mal ?? s[i]; }
+            intentosTeclas++;
+            if (mal == null) { if (intentosTeclas > 1) Registro.Log("Teclas listas"); return; }
+            if (intentosTeclas != 1 && intentosTeclas != 10) return;
+            Registro.Log("Tecla ocupada por otro programa: " + mal);
+            if (avisarTeclas && intentosTeclas == 10) Decir(Txt.T("{0} no va a funcionar", mal), Txt.T("Otro programa ya usa esa tecla. Elige otra en Ajustes"), 5000);
         }
 
         void Pulsada(int id)
@@ -97,6 +108,7 @@ namespace OpenClips
                     var f = File.GetLastWriteTimeUtc(Config.Ruta);
                     if (f != fecha) { fecha = f; Recargar(); }
                 }
+                if (faltan[0] || faltan[1] || faltan[2]) FaltanTeclas();
                 if (midiendo) return;
                 Actualizacion();
                 if (Reemplazar) return;
@@ -145,7 +157,8 @@ namespace OpenClips
                 avisarNueva = false; if (cuadro != null) cuadro.Close();
                 cuadro = new AvisoNueva(nueva.Version, Actualizar); cuadro.FormClosed += delegate { cuadro = null; }; cuadro.Show();
             }
-            if (descargada) { Reemplazar = true; Terminar(); ico.Visible = false; Registro.Log("Cambio a la version " + nueva.Version); ExitThread(); return; }
+            if (descargada) { Reemplazar = true; Terminar(); teclas.DestroyHandle(); // suelta las teclas para la version nueva
+                ico.Visible = false; Registro.Log("Cambio a la version " + nueva.Version); ExitThread(); return; }
             if (pedida && nueva != null && !bajando)
             {
                 bajando = true; Actualizador.Estado = "descargando"; var n = nueva; if (cuadro != null) cuadro.Close();
