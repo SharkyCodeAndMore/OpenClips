@@ -1,61 +1,63 @@
 # OpenClips
 
-Guarda tus mejores jugadas en Windows sin tener que ponerte a grabar. Abres tu juego, pasa algo bueno, presionas una tecla y ya tienes el clip de lo que acaba de pasar, en la carpeta de ese juego.
+Save your best plays on Windows without setting up a recording. Open your game, something great happens, press a key, and the clip of what just happened is already in that game's folder.
 
-- **Automático:** reconoce juegos de Steam, Epic, Xbox, Riot y otros, en pantalla completa o en ventana sin bordes. También puedes agregarlos a mano.
-- **Audio separado:** tu voz, el juego y Discord van cada uno por su lado para editarlos, y también todo junto para compartir. Cada uno tiene su volumen.
-- **A tu medida:** de 15 s a 2 min, 1080p, 2K o la resolución del juego, a 30, 60 o 120 fps, en H.264 o HEVC.
-- **Se actualiza solo con un botón:** cuando sale una versión nueva te avisa, la descarga y se vuelve a abrir. Nunca a media partida.
-- **En tu idioma:** español, inglés y francés.
-- **Ligero:** graba con la parte de la gráfica hecha para video (NVIDIA, Intel o AMD) y no modifica el juego.
+- **Automatic:** recognizes games from Steam, Epic, Xbox, Riot and others, in fullscreen or borderless window. You can also add them by hand.
+- **Separate audio:** your voice, the game and Discord each get their own track for editing, plus everything mixed together for sharing. Each one has its own volume.
+- **Your way:** from 15 s to 2 min, in 1080p, 2K or the game's resolution, at 30, 60 or 120 fps, in H.264 or HEVC.
+- **One-button updates:** when a new version comes out, it tells you, downloads it and reopens. Never in the middle of a game.
+- **In your language:** English, Spanish and French.
+- **Light:** it records with the part of your graphics card made for video (NVIDIA, Intel or AMD) and doesn't modify the game.
 
-## Descargar
+## Download
 
-1. Baja `OpenClips.zip` de [Releases](https://github.com/SharkyCodeAndMore/OpenClips/releases).
-2. Descomprímelo en una carpeta tuya, por ejemplo Documentos. No uses Archivos de programa: ahí no puede guardar sus ajustes.
-3. Abre `OpenClips.exe`. La primera vez muestra los ajustes; después queda junto al reloj.
+1. Get `OpenClips.zip` from [Releases](https://github.com/SharkyCodeAndMore/OpenClips/releases).
+2. Extract everything into a folder of your own, such as Documents. Don't use Program Files: OpenClips can't save its settings there.
+3. Open `OpenClips.exe`. The first time it shows the settings; after that it stays next to the clock.
 
-Windows puede avisarte que no reconoce la aplicación, porque no tiene firma digital. Para abrirla: **Más información > Ejecutar de todas formas**.
+Windows may warn you that it doesn't recognize the app, because it isn't digitally signed. To open it: **More info > Run anyway**.
 
-Requiere Windows 11 de 64 bits. Está en versión de prueba: se ha usado con NVIDIA e Intel; AMD no se ha probado.
+Requires 64-bit Windows 11. This is a test version: it has been used with NVIDIA and Intel; AMD hasn't been tested.
 
-## Uso
+## How to use it
 
-| Tecla | Acción |
+| Key | Action |
 |---|---|
-| Alt+F6 | Guardar clip |
-| Alt+F8 | Empezar o detener una grabación continua |
-| Alt+F7 | Silenciar o activar el micrófono |
+| Alt+F6 | Save a clip |
+| Alt+F8 | Start or stop a continuous recording |
+| Alt+F7 | Mute or unmute the microphone |
 
-Todas se cambian en Ajustes (doble clic en el icono). Por defecto los clips van a `Videos\OpenClips`.
+You can change all of them in Settings (double-click the icon). By default, clips go to `Videos\OpenClips`.
 
-- Si puedes, juega en **ventana sin bordes**: al hacer Alt+Tab sigue grabando el juego. En pantalla completa, el juego se minimiza y la grabación se pausa hasta que vuelvas.
-- "Grabar también sin juego" sirve para sacar clips de tu escritorio. Viene apagado.
-- Nada se guarda en el disco hasta que presionas la tecla.
-- ¿Juegas en consola? Con [OpenCapture](https://github.com/SharkyCodeAndMore/OpenCapture) la ves en la PC y OpenClips guarda los clips, con una carpeta para cada preajuste.
-- `OpenClips.exe --guardar` guarda un clip desde otro programa, si OpenClips está abierta.
-- Si tu antivirus pregunta si OpenClips puede grabar audio, permítelo: mientras no respondas, tus clips pueden salir sin sonido. Puede volver a preguntar después de cada actualización.
-- Si con un juego no empieza a grabar solo, agrégalo en Ajustes > Juegos.
+- If you can, play in a **borderless window**: when you Alt+Tab, it keeps recording the game. In fullscreen, the game minimizes and recording pauses until you come back.
+- "Record without a game too" lets you save clips of your desktop. It's off by default.
+- Nothing is written to disk until you press the key.
+- Do you play on a console? With [OpenCapture](https://github.com/SharkyCodeAndMore/OpenCapture) you can see it on your PC, and OpenClips saves the clips, with a folder for each preset.
+- `OpenClips.exe --guardar` saves a clip from another program, if OpenClips is open.
+- If your antivirus asks whether OpenClips can record audio, allow it: until you answer, your clips may have no sound. It may ask again after each update.
+- If a game doesn't start recording on its own, add it in Settings > Games.
 
-## Compilar
+## Build
 
-Usa el compilador de .NET Framework 4.8 que ya trae Windows (C# 5). Necesita FFmpeg 8.1 o posterior (`winget install Gyan.FFmpeg`).
+It uses the .NET Framework 4.8 compiler that comes with Windows (C# 5). It needs FFmpeg 8.1 or later (`winget install Gyan.FFmpeg`).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File construir.ps1    # solo compila, en dist
-powershell -ExecutionPolicy Bypass -File instalar.ps1     # compila, instala e inicia con Windows
-powershell -ExecutionPolicy Bypass -File empaquetar.ps1   # arma dist\OpenClips.zip
+powershell -ExecutionPolicy Bypass -File construir.ps1    # build only, into dist
+powershell -ExecutionPolicy Bypass -File instalar.ps1     # build, install and start with Windows
+powershell -ExecutionPolicy Bypass -File empaquetar.ps1   # create dist\OpenClips.zip
 ```
 
-- `comun/`: ajustes, nombres de juegos, búfer y escritura del clip.
-- `windows/`: detección, captura (FFmpeg y Windows Graphics Capture), audio por proceso (WASAPI), bandeja y ajustes.
+The code and its comments are in Spanish.
 
-## Notas técnicas
+- `comun/`: settings, game names, buffer and clip writing.
+- `windows/`: detection, capture (FFmpeg and Windows Graphics Capture), per-process audio (WASAPI), tray icon and settings.
 
-- El búfer se corta en cada segundo: un clip puede durar hasta un segundo más de lo elegido.
-- Con NVIDIA el color sale etiquetado como BT.601; con Intel, como BT.709.
-- Si la captura falla, prueba sola el monitor completo, otra gráfica, y ambas cosas.
+## Technical notes
 
-## Licencia
+- The buffer is cut at every second: a clip can be up to one second longer than the length you chose.
+- With NVIDIA, color is tagged as BT.601; with Intel, as BT.709.
+- If capture fails, it tries the whole monitor, another graphics card, and both, on its own.
 
-OpenClips usa la licencia [MIT](LICENSE). El ZIP incluye [FFmpeg](https://ffmpeg.org), un programa aparte con licencia GPL v3; su licencia y el enlace a su código fuente van en la carpeta `licencias`.
+## License
+
+OpenClips uses the [MIT](LICENSE) license. The ZIP includes [FFmpeg](https://ffmpeg.org), a separate program under GPL v3; its license and the link to its source code are in the `licencias` folder.
