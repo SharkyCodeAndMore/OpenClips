@@ -5,11 +5,11 @@ namespace OpenClips
 {
     public class Hallazgo { public IntPtr Ventana; public uint Pid; public string Exe, Nombre, Linea; public bool Nuevo, Escritorio, Consola; }
 
-    // Decide si la ventana que esta al frente es un juego.
+    // Decides whether the window in front is a game.
     public class Detector
     {
         IntPtr candidata; int veces; Nativo.UsoGpu uso;
-        public string UltimoExe, UltimoTitulo; public IntPtr UltimaVentana; // para "Agregar" desde la bandeja
+        public string UltimoExe, UltimoTitulo; public IntPtr UltimaVentana; // for "Add" from the tray
         uint pidRuta; string ruta;
 
         public Hallazgo Revisar(Config c, bool tic)
@@ -33,7 +33,7 @@ namespace OpenClips
             Nativo.RECT r; Nativo.GetClientRect(h, out r);
             if (r.R < 640 || r.B < 360) return Nada();
             var j = c.Buscar(exe);
-            if (j != null && !j.Ignorar) { Nada(); return Hacer(h, pid, exe, j.Nombre, false); } // ya lo conoce: de inmediato
+            if (j != null && !j.Ignorar) { Nada(); return Hacer(h, pid, exe, j.Nombre, false); } // already known: right away
             bool descartado = Nombres.Descartado(exe);
             if (!descartado) { UltimoExe = exe; UltimoTitulo = Nativo.Titulo(h); UltimaVentana = h; }
             if (descartado || j != null || !Nativo.CubreMonitor(h)) return Nada();

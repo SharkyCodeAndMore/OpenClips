@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace OpenClips
 {
-    // Ventana de ajustes. Cada cambio se guarda al momento y la bandeja lo toma en un segundo.
+    // Settings window. Each change is saved right away and the tray picks it up within a second.
     public class Ajustes
     {
         Window w; StackPanel raiz; Config c = Config.Cargar(); TextBlock peso, pistas; Nueva nueva; string estado = "", enVersion = ""; Border banda; TextBlock version; Button revisa;
@@ -66,7 +66,7 @@ namespace OpenClips
             });
         }
 
-        // Franja de arriba con el boton. La bandeja hace el trabajo y va dejando el estado.
+        // Top strip with the button. The tray does the work and reports its status.
         void Banda()
         {
             banda.Visibility = nueva == null ? Visibility.Collapsed : Visibility.Visible; if (nueva == null) return;
@@ -206,7 +206,7 @@ namespace OpenClips
             });
         }
 
-        // Programas con ventana que podrian ser un juego: exe -> nombre.
+        // Programs with a window that could be a game: exe -> name.
         static SortedDictionary<string, string> Abiertos()
         {
             var r = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -278,7 +278,7 @@ namespace OpenClips
                 var r = new RadioButton { Content = op[i + 1], GroupName = t, Style = (Style)w.FindResource("Seg"), IsChecked = v.Equals(valor) };
                 bool recien = false;
                 r.Checked += delegate { recien = true; if (oir != null) oir(v); Poner(delegate(Config x) { f(x, v); }); };
-                r.Click += delegate { if (!recien && oir != null) oir(v); recien = false; }; // repetir el que ya esta elegido
+                r.Click += delegate { if (!recien && oir != null) oir(v); recien = false; }; // replay the one already selected
                 p.Children.Add(r);
             }
             Fila(t, d, new Border { Child = p, Style = (Style)w.FindResource("Marco") });

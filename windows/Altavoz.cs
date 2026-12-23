@@ -5,11 +5,11 @@ using System.Threading;
 
 namespace OpenClips
 {
-    // Toca sonidos cortos. La salida queda abierta un momento, para que varios seguidos no se corten ni se atrasen.
+    // Plays short sounds. The output stays open for a moment, so several in a row don't cut off or lag.
     public static class Altavoz
     {
         public const int Hz = 44100;
-        const int Cuadro = Hz / 100, Bloques = 6, Fundido = Hz / 50; // 10 ms por bloque, 20 ms para callar al anterior
+        const int Cuadro = Hz / 100, Bloques = 6, Fundido = Hz / 50; // 10 ms per block, 20 ms to fade out the previous one
 
         [StructLayout(LayoutKind.Sequential)] struct WAVEHDR { public IntPtr Datos; public int Largo, Grabado; public IntPtr Usuario; public int Banderas, Vueltas; public IntPtr Sig, Res; }
         [StructLayout(LayoutKind.Sequential, Pack = 2)] struct FORMATO { public short Tag, Ch; public int Hz, Bps; public short Align, Bits, Extra; }
@@ -37,7 +37,7 @@ namespace OpenClips
             new Thread(Ciclo) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "Altavoz" }.Start();
         }
 
-        static bool Mezclar(short[] s) // devuelve si hay algo sonando
+        static bool Mezclar(short[] s) // returns whether something is playing
         {
             Array.Clear(s, 0, s.Length);
             lock (candado)
@@ -73,13 +73,13 @@ namespace OpenClips
                     {
                         for (int i = 0; i < Bloques; i++)
                         {
-                            if ((Marshal.ReadInt32(b[i], oBand) & 1) == 0) continue; // sigue en la cola
+                            if ((Marshal.ReadInt32(b[i], oBand) & 1) == 0) continue; // still in the queue
                             quieto = Mezclar(m) ? 0 : quieto + 1;
                             Marshal.Copy(m, 0, b[i] + t, Cuadro);
                             Marshal.WriteInt32(b[i], oBand, Marshal.ReadInt32(b[i], oBand) & ~1);
                             if ((e = waveOutWrite(h, b[i], t)) != 0) throw new Exception("se detuvo, codigo " + e);
                         }
-                        if (quieto > 300) lock (candado) if (voces.Count == 0) { vivo = false; return; } // tres segundos sin nada
+                        if (quieto > 300) lock (candado) if (voces.Count == 0) { vivo = false; return; } // three seconds with nothing
                         if (!ev.WaitOne(1000)) throw new Exception("la salida dejo de responder");
                     }
                 }

@@ -55,7 +55,7 @@ namespace OpenClips
         }
         public static string Titulo(IntPtr h) { var s = new StringBuilder(300); GetWindowText(h, s, 300); return s.ToString(); }
 
-        // Segundos desde 1970, y la diferencia con el contador QPC (en unidades de 100 ns).
+        // Seconds since 1970, and the difference from the QPC counter (in units of 100 ns).
         public static double Ahora() { long t; GetSystemTimePreciseAsFileTime(out t); return (t - 116444736000000000L) / 1e7; }
         public static double QpcASegundos()
         {
@@ -82,11 +82,11 @@ namespace OpenClips
             RECT r; var mi = new MONITORINFO(); mi.cb = Marshal.SizeOf(mi);
             if (!GetWindowRect(h, out r) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
             long estilo = GetWindowLongPtr(h, -16).ToInt64();
-            if ((estilo & 0x00C00000) == 0x00C00000) return false; // tiene barra de titulo
+            if ((estilo & 0x00C00000) == 0x00C00000) return false; // has a title bar
             return r.L <= mi.Mon.L && r.T <= mi.Mon.T && r.R >= mi.Mon.R && r.B >= mi.Mon.B;
         }
 
-        // ---- Uso de grafica por proceso (contadores de Windows) ----
+        // ---- Graphics usage per process (Windows counters) ----
         [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhOpenQuery(string s, IntPtr u, out IntPtr q);
         [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhAddEnglishCounter(IntPtr q, string p, IntPtr u, out IntPtr c);
         [DllImport("pdh.dll")] static extern uint PdhCollectQueryData(IntPtr q);
@@ -115,7 +115,7 @@ namespace OpenClips
                 {
                     if (PdhGetFormattedCounterArray(c, 0x200, ref tam, out n, b) != 0) return 0;
                     double s = 0;
-                    for (int i = 0; i < n; i++) // nombre(8) estado(4+4) valor(8)
+                    for (int i = 0; i < n; i++) // name(8) status(4+4) value(8)
                         if ((uint)Marshal.ReadInt32(b, i * 24 + 8) <= 1) s += BitConverter.Int64BitsToDouble(Marshal.ReadInt64(b, i * 24 + 16));
                     return s;
                 }
@@ -124,7 +124,7 @@ namespace OpenClips
             public void Dispose() { if (q != IntPtr.Zero) { PdhCloseQuery(q); q = c = IntPtr.Zero; } }
         }
 
-        // ---- Arbol de procesos ----
+        // ---- Process tree ----
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct PROCESSENTRY32
         {
@@ -135,7 +135,7 @@ namespace OpenClips
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32FirstW")] static extern bool Process32First(IntPtr h, ref PROCESSENTRY32 e);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32NextW")] static extern bool Process32Next(IntPtr h, ref PROCESSENTRY32 e);
 
-        // Proceso principal de Discord: el que no fue abierto por otro Discord.
+        // Discord's main process: the one that wasn't opened by another Discord.
         public static uint Raiz(List<string> nombres)
         {
             var hall = new Dictionary<uint, uint>();

@@ -8,7 +8,7 @@ using System.Threading;
 
 namespace OpenClips
 {
-    // Mide los FPS del juego sin grabar y grabando con cada grafica.
+    // Measures the game's FPS without recording and while recording with each graphics card.
     public static class Rendimiento
     {
         public class Res { public double Fps, Bajo; }
@@ -21,7 +21,7 @@ namespace OpenClips
             return p;
         }
 
-        // Cuenta los cuadros que el juego entrega a Windows.
+        // Counts the frames the game delivers to Windows.
         public static Res Medir(IntPtr h, Config c, string g, int seg)
         {
             Process cod = g == null ? null : Codificar(h, c, g);
@@ -59,7 +59,7 @@ namespace OpenClips
         {
             mejor = "";
             var orden = new List<string> { null }; orden.AddRange(Captura.Disponibles());
-            var ida = new List<string>(orden); orden.Reverse(); ida.AddRange(orden); // ida y vuelta para compensar cambios de escena
+            var ida = new List<string>(orden); orden.Reverse(); ida.AddRange(orden); // there and back, to offset scene changes
             var r = new Dictionary<string, List<Res>>();
             for (int i = 0; i < ida.Count; i++)
             {
@@ -77,7 +77,7 @@ namespace OpenClips
                 double f = 0, b = 0; foreach (var x in k.Value) { f += x.Fps / k.Value.Count; b += x.Bajo / k.Value.Count; }
                 sb.AppendLine("  " + k.Key.PadRight(11) + f.ToString("0.0").PadLeft(7) + " FPS   1% mas lento: " + b.ToString("0.0"));
                 double nota = f * 0.6 + b * 0.4;
-                if (k.Key != "sin grabar" && nota > top * 1.02) { top = nota; mejor = k.Key; } // empate: se queda la primera
+                if (k.Key != "sin grabar" && nota > top * 1.02) { top = nota; mejor = k.Key; } // tie: the first one stays
             }
             File.AppendAllText(Path.Combine(Config.Dir, "pruebas.txt"), sb + "\r\n", Encoding.UTF8);
             Registro.Log("Prueba: " + sb.ToString().Replace("\r\n", " | "));

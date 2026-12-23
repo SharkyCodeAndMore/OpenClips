@@ -4,17 +4,17 @@ using System.IO;
 
 namespace OpenClips
 {
-    // Un trozo de video (un segundo, empieza en cuadro clave), en segundos de reloj absoluto.
+    // A piece of video (one second, starting at a keyframe), in absolute clock seconds.
     public class Trozo
     {
-        public string Firma; // mismo tamano y codificador: se pueden unir
+        public string Firma; // same size and encoder: they can be joined
         public double Inicio, Fin;
         public readonly List<byte[]> Bloques = new List<byte[]>();
-        public int Usos; public bool Fuera; // en uso por la grabacion continua; ya salio del bufer
-        public int EnUltimo; // bytes usados del ultimo bloque
+        public int Usos; public bool Fuera; // in use by the continuous recording; already out of the buffer
+        public int EnUltimo; // bytes used in the last block
     }
 
-    // Lee el MPEG-TS que produce FFmpeg y conserva solo los ultimos segundos en RAM.
+    // Reads the MPEG-TS that FFmpeg produces and keeps only the last seconds in RAM.
     public class BuferVideo
     {
         readonly object candado = new object();
@@ -23,18 +23,18 @@ namespace OpenClips
         int nResto;
         byte[] pat, pmt;
         Trozo actual;
-        // El reloj del bufer solo avanza mientras se graba: al minimizar se pausa y luego sigue pegado.
+        // The buffer clock only advances while recording: it pauses when minimized and then continues with no gap.
         string firma = "";
         double origen, cero = -1;
         int cuenta;
-        // Bloques fijos que se reutilizan: la RAM se queda en lo que pesa el video.
+        // Fixed blocks that get reused: RAM stays at the size of the video.
         const int Bloque = 188 * 2788; // 512 KB
         readonly Stack<byte[]> libres = new Stack<byte[]>();
-        int leyendo; // clips que se estan escribiendo; mientras, no se reutiliza nada
+        int leyendo; // clips being written; meanwhile, nothing is reused
         public double Segundos = 60;
         public long Cuadros;
 
-        // Devuelve cuanto se atraso el reloj del bufer respecto al real.
+        // Returns how far the buffer clock fell behind the real one.
         public double NuevaSesion(double t0, string firmaNueva, double cuadro)
         {
             lock (candado)
@@ -73,7 +73,7 @@ namespace OpenClips
 
         public double UltimoInicio() { lock (candado) return trozos.Count > 0 ? trozos[trozos.Count - 1].Inicio : -1; }
 
-        // El primer trozo que empieza despues de "ultimo", o nulo. "dejar" es cuantos de los mas nuevos no se tocan. Terminar con Devolver().
+        // The first piece that starts after "ultimo", or null. "dejar" is how many of the newest ones are left alone. Finish with Devolver().
         public Trozo Siguiente(double ultimo, int dejar, double cuadro, out double hasta)
         {
             hasta = 0;
@@ -83,7 +83,7 @@ namespace OpenClips
                 if (i >= trozos.Count - dejar) return null;
                 var z = trozos[i]; hasta = z.Fin + cuadro;
                 if (i + 1 < trozos.Count && trozos[i + 1].Firma == z.Firma && trozos[i + 1].Inicio - z.Fin < 0.5) hasta = trozos[i + 1].Inicio;
-                if (i == trozos.Count - 1) actual = null; // solo con la captura detenida: ya no debe crecer
+                if (i == trozos.Count - 1) actual = null; // only with capture stopped: it must not grow anymore
                 z.Usos++; return z;
             }
         }
@@ -116,7 +116,7 @@ namespace OpenClips
             if ((p[3] & 0x20) != 0)
             {
                 if (p[4] > 0) clave = (p[5] & 0x40) != 0;
-                if (p[4] > 6 && (p[5] & 0x10) != 0) // reloj del flujo (PCR)
+                if (p[4] > 6 && (p[5] & 0x10) != 0) // stream clock (PCR)
                 {
                     long r = (((long)p[6] << 25) | ((long)p[7] << 17) | ((long)p[8] << 9) | ((long)p[9] << 1) | ((long)p[10] >> 7)) + mas & tope;
                     p[6] = (byte)(r >> 25); p[7] = (byte)(r >> 17); p[8] = (byte)(r >> 9); p[9] = (byte)(r >> 1); p[10] = (byte)((p[10] & 0x7F) | (int)((r & 1) << 7));
@@ -144,7 +144,7 @@ namespace OpenClips
             if (actual != null) Escribir(actual, p);
         }
 
-        // Escoge el ultimo tramo continuo, sin copiarlo. Nulo si no hay video. Siempre terminar con Soltar().
+        // Picks the last continuous stretch, without copying it. Null if there is no video. Always finish with Soltar().
         public List<ArraySegment<byte>> Tomar(double cuadro, out double ini, out double fin)
         {
             ini = fin = 0;
@@ -166,25 +166,25 @@ namespace OpenClips
         public void Soltar() { lock (candado) leyendo--; }
     }
 
-    // Audio de una pista (48 kHz, estereo, 16 bits) colocado segun su hora de captura.
+    // Audio of one track (48 kHz, stereo, 16-bit), placed by its capture time.
     public class PistaAudio
     {
         public const int Hz = 48000;
         readonly object candado = new object();
         short[] anillo = new short[2];
-        long capacidad = 1, cabeza = -1, piso; // en muestras del reloj del bufer
+        long capacidad = 1, cabeza = -1, piso; // in samples of the buffer clock
         double atraso; bool pausada, exacto;
 
         public void Pausar() { lock (candado) pausada = true; }
 
-        // Continua en el instante t0 real con el reloj atrasado; lo que hubiera despues se sobrescribe.
+        // Continues at real time t0 with the clock set back; anything after that gets overwritten.
         public void Continuar(double t0, double nuevoAtraso, bool deCero)
         {
             lock (candado)
             {
                 pausada = false; atraso = nuevoAtraso;
                 if (deCero) { cabeza = -1; return; }
-                exacto = true; // el primer paquete va en su lugar justo, sin pegarse a lo anterior
+                exacto = true; // the first packet goes exactly in its place, not attached to what came before
                 long p = (long)Math.Round((t0 - atraso) * Hz);
                 if (cabeza > p) cabeza = p;
             }
@@ -202,9 +202,9 @@ namespace OpenClips
             {
                 if (pausada || capacidad < Hz || cuadros <= 0 || cuadros > capacidad) return;
                 long pos = (long)Math.Round((t - atraso) * Hz);
-                // Si llega pegado a lo anterior se une sin saltos; solo se corrige un desfase real.
+                // If it arrives right after the previous one, it is joined with no jumps; only a real offset is corrected.
                 if (cabeza >= 0 && !exacto && Math.Abs(pos - cabeza) < Hz * 30 / 1000) pos = cabeza;
-                // Una hora erronea hacia el futuro no debe dejar muda la pista.
+                // A wrong time in the future must not leave the track silent.
                 if (cabeza - pos > Hz / 2) { cabeza = pos; piso = Math.Min(piso, pos); }
                 if (cabeza < 0) cabeza = piso = pos;
                 if (pos < cabeza)

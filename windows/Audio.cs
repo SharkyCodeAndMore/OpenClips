@@ -96,7 +96,7 @@ namespace OpenClips
             return r;
         }
 
-        // Entrada de audio con ese nombre, o "" si no esta. El nombre puede traer al final el identificador USB, " (3188:1000)".
+        // Audio input with that name, or "" if it isn't there. The name may end with the USB identifier, " (3188:1000)".
         public static string PorNombre(string n)
         {
             n = System.Text.RegularExpressions.Regex.Replace(n ?? "", @"\s*\([0-9a-fA-F]{4}:[0-9a-fA-F]{4}\)\s*$", "").Trim();
@@ -104,14 +104,14 @@ namespace OpenClips
             return "";
         }
 
-        // Exactamente esa entrada: si falta, null. Nunca otra, porque seria el microfono.
+        // Exactly that input: if missing, null. Never another one, because it would be the microphone.
         internal static IMMDevice Solo(string id)
         {
             IMMDevice d; uint est;
             return Enum().GetDevice(id, out d) == 0 && d.GetState(out est) == 0 && est == 1 ? d : null;
         }
 
-        // El elegido si esta conectado; si no, el predeterminado de Windows.
+        // The chosen one if connected; otherwise, the Windows default.
         internal static IMMDevice Abrir(string pref, out string id)
         {
             IMMDevice d = null; uint est; id = "";
@@ -123,7 +123,7 @@ namespace OpenClips
         }
     }
 
-    // Captura una fuente en su propio hilo y la reintenta sola si se desconecta.
+    // Captures a source on its own thread and retries by itself if it disconnects.
     public class FuenteAudio
     {
         [DllImport("Mmdevapi.dll", ExactSpelling = true)]
@@ -131,20 +131,20 @@ namespace OpenClips
 
         public readonly PistaAudio Pista = new PistaAudio();
         public volatile bool Silencio;
-        public volatile bool Excluir; // graba todo menos ese proceso
+        public volatile bool Excluir; // records everything except that process
         public volatile string Estado = "";
         readonly string nombre;
-        readonly Func<uint> pid;      // proceso a escuchar
-        readonly Func<string> mic;    // o microfono a usar
-        public Func<string> Linea;    // nombre de la capturadora que trae este sonido, si hay; si falla, se escucha el proceso
-        string lineaMala;             // la que no se pudo abrir
+        readonly Func<uint> pid;      // process to listen to
+        readonly Func<string> mic;    // or microphone to use
+        public Func<string> Linea;    // name of the capture card that carries this sound, if any; if it fails, the process is captured instead
+        string lineaMala;             // the one that couldn't be opened
         volatile bool vivo;
         Thread hilo;
 
         public FuenteAudio(string nombre, Func<uint> pid, Func<string> mic) { this.nombre = nombre; this.pid = pid; this.mic = mic; }
 
-        // Algunos antivirus (Kaspersky) dejan en silencio o detenida la primera escucha de un programa nuevo hasta dar permiso.
-        // Se pide al abrir la app, sin guardar nada, para que no toque a media partida.
+        // Some antivirus programs (Kaspersky) silence or hold a new program's first capture until permission is given.
+        // It is requested when the app opens, without saving anything, so it doesn't come up in the middle of a game.
         public static void Calentar()
         {
             uint yo = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
@@ -199,7 +199,7 @@ namespace OpenClips
             finally { Marshal.FreeHGlobal(par); Marshal.FreeHGlobal(pv); }
         }
 
-        const uint DeEntradaFlags = 0x00040000 | 0x80000000 | 0x08000000; // eventos, conversion automatica
+        const uint DeEntradaFlags = 0x00040000 | 0x80000000 | 0x08000000; // events, automatic conversion
         static IAudioClient DeEntrada(IMMDevice d)
         {
             if (d == null) throw new Exception("desconectado");
@@ -208,8 +208,8 @@ namespace OpenClips
             return (IAudioClient)o;
         }
 
-        // El sonido de la capturadora llega antes que la imagen que muestra la ventana de OpenCapture.
-        // Medido con una UGREEN 25773 y el menu de la Switch: 34 clics, mediana de 26 ms.
+        // Sound from the capture card arrives before the picture shown in the OpenCapture window.
+        // Measured with a UGREEN 25773 and the Switch menu: 34 clicks, median of 26 ms.
 #if PRUEBA
         static double AtrasoLinea { get { return double.Parse(Environment.GetEnvironmentVariable("OPENCLIPS_ATRASO") ?? "0.026", System.Globalization.CultureInfo.InvariantCulture); } }
 #else
@@ -233,7 +233,7 @@ namespace OpenClips
             {
                 p = pid(); if (p == 0) return;
                 cli = DeProceso(p, Excluir);
-                flags = 0x00020000 | 0x00040000;                 // loopback, por eventos
+                flags = 0x00020000 | 0x00040000;                 // loopback, event-driven
             }
             else
             {
@@ -243,7 +243,7 @@ namespace OpenClips
             }
             var f = new WAVEFORMATEX { Tag = 1, Ch = 2, Hz = 48000, Bits = 16, Align = 4, Bps = 192000 };
             int hi = cli.Initialize(0, flags, 2000000, 0, ref f, IntPtr.Zero);
-            if (hi < 0 && entrada != "") lineaMala = linea; // en la siguiente vuelta se escucha el proceso
+            if (hi < 0 && entrada != "") lineaMala = linea; // on the next pass, the process is captured
             Ok(hi, "Iniciar");
             using (var ev = new AutoResetEvent(false))
             {
@@ -288,7 +288,7 @@ namespace OpenClips
                             string ahora = Linea != null ? Linea() ?? "" : "";
                             if (ahora != linea) return;
                             if (entrada != "") continue;
-                            if (linea != "" && linea != lineaMala && Microfonos.PorNombre(linea) != "") return; // ya aparecio la capturadora
+                            if (linea != "" && linea != lineaMala && Microfonos.PorNombre(linea) != "") return; // the capture card has appeared
                             if (pid != null) { if (pid() != p) return; }
                             else { string otro; if (Microfonos.Abrir(mic(), out otro) != null && otro != id) return; }
                         }

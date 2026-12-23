@@ -6,12 +6,12 @@ using System.Web.Script.Serialization;
 
 namespace OpenClips
 {
-    // Conexion con OpenCapture (la consola por capturadora). El acuerdo esta en su docs/openclips.md.
+    // Connection with OpenCapture (the console through a capture card). The agreement is in its docs/openclips.md.
     public class Consola
     {
         public const string Paginas = "https://github.com/SharkyCodeAndMore/OpenCapture/releases/latest";
-        const string Prefijo = "opencapture:"; // en la lista de juegos, cada preajuste es "opencapture:" + su nombre
-        public uint Pid; public bool ConSenal; public string Clave, Nombre, Audio; // Audio: la entrada de Windows de su capturadora, desde OpenCapture 0.7.3
+        const string Prefijo = "opencapture:"; // in the game list, each preset is "opencapture:" + its name
+        public uint Pid; public bool ConSenal; public string Clave, Nombre, Audio; // Audio: the Windows input of its capture card, since OpenCapture 0.7.3
 
         static string Roaming { get { return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
 #if PRUEBA
@@ -40,7 +40,7 @@ namespace OpenClips
         public static bool EsClave(string exe) { return exe != null && exe.StartsWith(Prefijo, StringComparison.Ordinal); }
         public static string Preajuste(string clave) { return clave.Substring(Prefijo.Length); }
 
-        // Lo que OpenCapture dice de esa ventana, o null si no la menciona, el archivo quedo viejo o se esta escribiendo.
+        // What OpenCapture says about that window, or null if it doesn't mention it, the file is stale or it is being written.
         public static Consola Leer(IntPtr h)
         {
             try
@@ -56,11 +56,11 @@ namespace OpenClips
                     return new Consola { Pid = pid, ConSenal = true.Equals(w["live"]), Clave = Prefijo + juego, Nombre = n.Length > 0 ? n : "OpenCapture", Audio = (a as string ?? "").Trim() };
                 }
             }
-            catch (Exception) { } // a medio escribir: se vuelve a leer en un segundo
+            catch (Exception) { } // half written: it is read again in a second
             return null;
         }
 
-        // Para que OpenCapture sepa donde esta OpenClips.
+        // So OpenCapture knows where OpenClips is.
         public static void Presentarse()
         {
             try

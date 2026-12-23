@@ -7,7 +7,7 @@ using System.IO;
 
 namespace OpenClips
 {
-    // Flecha circular abierta con un triangulo de play. Todo se dibuja en vector.
+    // Open circular arrow with a play triangle. Everything is drawn as vectors.
     public static class Icono
     {
         public static Bitmap Dibujar(int n, Color tinta, Color? fondo, bool relleno, bool tachado, bool grabando = false)
@@ -30,7 +30,7 @@ namespace OpenClips
                 using (var pen = new Pen(tinta, t) { StartCap = LineCap.Round, EndCap = LineCap.Flat })
                 using (var br = new SolidBrush(tinta))
                 {
-                    g.DrawArc(pen, 50 - R, 50 - R, 2 * R, 2 * R, -20, 290); // abierta arriba a la derecha
+                    g.DrawArc(pen, 50 - R, 50 - R, 2 * R, 2 * R, -20, 290); // open at the top right
                     double a = 270 * Math.PI / 180; float x = 50 + R * (float)Math.Cos(a), y = 50 + R * (float)Math.Sin(a), k = t * 1.25f;
                     g.FillPolygon(br, new[] { new PointF(x - 1, y - k), new PointF(x + k * 1.7f, y), new PointF(x - 1, y + k) });
                     var tri = new[] { new PointF(40, 32), new PointF(70, 50), new PointF(40, 68) };

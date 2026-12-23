@@ -17,7 +17,7 @@ namespace OpenClips
             }
             return t;
         }
-        // Lectura directa del teclado: respaldo si el juego bloquea las teclas globales.
+        // Direct keyboard reading: a fallback if the game blocks global keys.
         public bool Presionada()
         {
             return Vk != 0 && Abajo((int)Vk) && Abajo(0x12) == ((Mod & 1) != 0) && Abajo(0x11) == ((Mod & 2) != 0) && Abajo(0x10) == ((Mod & 4) != 0);

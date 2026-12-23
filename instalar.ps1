@@ -1,4 +1,4 @@
-# Compila, instala en la carpeta del usuario, crea el acceso directo y el inicio con Windows.
+# Builds, installs in the user's folder, and sets up the shortcut and startup with Windows.
 $ErrorActionPreference = 'Stop'
 $d = Join-Path $HOME 'OpenClips'; $exe = Join-Path $d 'OpenClips.exe'
 Get-Process OpenClips -ErrorAction SilentlyContinue | Stop-Process -Force

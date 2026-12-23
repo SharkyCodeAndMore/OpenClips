@@ -1,5 +1,5 @@
-# Arma dist\OpenClips.zip con el programa, FFmpeg y las licencias, y dist\OpenClips.exe para el actualizador.
-# Al publicar: subir los dos archivos con la etiqueta v<numero de comun\Version.cs>.
+# Creates dist\OpenClips.zip with the program, FFmpeg and the licenses, and dist\OpenClips.exe for the updater.
+# When publishing: upload both files with the tag v<number in comun\Version.cs>.
 $ErrorActionPreference = 'Stop'
 $t = Join-Path $env:TEMP ('openclips-zip-' + [guid]::NewGuid().ToString('N')); $d = Join-Path $t 'OpenClips'; $zip = "$PSScriptRoot\dist\OpenClips.zip"
 $ff = (Get-Item (Get-Command ffmpeg).Source).FullName; $ffDir = Split-Path (Split-Path $ff)

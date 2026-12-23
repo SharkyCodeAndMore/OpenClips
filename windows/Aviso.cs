@@ -5,8 +5,8 @@ using System.Windows.Forms;
 
 namespace OpenClips
 {
-    // Un pixel casi invisible que cambia 4 veces por segundo: Windows solo entrega imagen
-    // cuando algo se mueve, y sin esto los clips del escritorio quieto saldrian cortados.
+    // An almost invisible pixel that changes 4 times per second: Windows only delivers a picture
+    // when something moves, and without this, clips of an idle desktop would come out cut short.
     public class Latido : Form
     {
         readonly Timer t = new Timer { Interval = 250 }; bool par;
@@ -22,7 +22,7 @@ namespace OpenClips
         public void Apagar() { t.Stop(); Hide(); }
     }
 
-    // Aviso pequeno en la esquina: no roba el foco, no recibe clics y no sale en los clips.
+    // Small notice in the corner: doesn't steal focus, doesn't take clicks and doesn't show up in clips.
     public class Aviso : Form
     {
         readonly Timer t = new Timer { Interval = 30 };
@@ -81,7 +81,7 @@ namespace OpenClips
             short[] s; lock (tonos) if (!tonos.TryGetValue(cual, out s)) tonos[cual] = s = Tono(cual);
             Altavoz.Tocar(s);
         }
-        // suave: dos notas graves y redondas; gota: una nota corta que sube; clic: un toque seco.
+        // suave: two low, round notes; gota: one short rising note; clic: a dry tap.
         static short[] Tono(string cual)
         {
             int hz = Altavoz.Hz; double dura = cual == "clic" ? 0.05 : cual == "gota" ? 0.16 : 0.42;
@@ -94,7 +94,7 @@ namespace OpenClips
                 else if (cual == "gota") { fase += 2 * Math.PI * (420 + 2600 * x) / hz; y = Math.Sin(fase) * Math.Min(1, x * 250) * Math.Exp(-x * 26); }
                 else if (cual == "error") y = Nota(x, 196) + Nota(x - 0.12, 165);
                 else y = Nota(x, 392) * 0.8 + Nota(x - 0.09, 523.25);
-                y *= Math.Min(1, (dura - x) * 60); // sin chasquido al final
+                y *= Math.Min(1, (dura - x) * 60); // no pop at the end
                 m[i] = (short)(y * 4200);
             }
             return m;

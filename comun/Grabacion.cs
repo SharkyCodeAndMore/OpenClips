@@ -9,8 +9,8 @@ using System.Threading;
 
 namespace OpenClips
 {
-    // Grabacion continua: toma del bufer cada segundo ya comprimido y lo manda a FFmpeg, que escribe el MP4 en vivo.
-    // Si la captura cambia de tamano o de codificador, sigue en otro archivo.
+    // Continuous recording: takes each already compressed second from the buffer and sends it to FFmpeg, which writes the MP4 live.
+    // If the capture changes size or encoder, it continues in another file.
     public class Grabacion
     {
         readonly BuferVideo video; readonly Config c; readonly string nombre; readonly double cuadro;
@@ -34,11 +34,11 @@ namespace OpenClips
         void Ciclo()
         {
             while (!parar && Error == null) { Jalar(2); for (int i = 0; i < 5 && !parar; i++) Thread.Sleep(50); }
-            // Espera a que se complete el segundo en curso, sin cortarselo al bufer de los clips.
+            // Waits for the current second to be complete, without cutting it from the clip buffer.
             double meta = video.UltimoInicio() - 0.001;
             for (int i = 0; i < 34 && Error == null && !cerrada && video.UltimoInicio() < meta + 0.01; i++) Thread.Sleep(50);
-            bool quieto = video.UltimoInicio() < meta + 0.01; // en pausa: no viene nada mas
-            if (Error == null && !cerrada) Thread.Sleep(350); // el audio llega un poco despues que el video
+            bool quieto = video.UltimoInicio() < meta + 0.01; // paused: nothing else is coming
+            if (Error == null && !cerrada) Thread.Sleep(350); // audio arrives a little later than video
             Jalar(quieto ? 0 : 1);
             lock (candado) CerrarParte();
             foreach (var t in cierres) t.Join(60000);
@@ -49,7 +49,7 @@ namespace OpenClips
         public void Detener() { parar = true; }
         public bool Esperar(int ms) { return hilo.Join(ms); }
 
-        // La captura ya se detuvo y el bufer se va a vaciar: toma lo que falta y no vuelve a leerlo.
+        // Capture has stopped and the buffer is about to be emptied: takes what is left and doesn't read it again.
         public void Rematar() { lock (candado) { Jalar(0); cerrada = parar = true; } }
 
         void Jalar(int dejar)
@@ -103,7 +103,7 @@ namespace OpenClips
                     a.Append(" -thread_queue_size 4096 -f s16le -ar 48000 -ac 2 -i \\\\.\\pipe\\" + id + i);
                 }
                 a.Append(Clip.Salida(g.c, g.pistas, g.vol));
-                // Fragmentado mientras graba (si se va la luz, lo escrito se puede abrir) y MP4 normal al terminar.
+                // Fragmented while recording (if the power goes out, what was written can be opened) and a normal MP4 when it ends.
                 a.Append(" -movflags +hybrid_fragmented+delay_moov -frag_duration 2000000 \"" + Final + "\"");
                 var info = Ffmpeg.Info(a.ToString()); info.RedirectStandardInput = true;
                 p = Process.Start(info);

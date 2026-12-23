@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File instalar.ps1     # build, install and s
 powershell -ExecutionPolicy Bypass -File empaquetar.ps1   # create dist\OpenClips.zip
 ```
 
-The code and its comments are in Spanish.
+Names in the code are in Spanish; comments are in English.
 
 - `comun/`: settings, game names, buffer and clip writing.
 - `windows/`: detection, capture (FFmpeg and Windows Graphics Capture), per-process audio (WASAPI), tray icon and settings.

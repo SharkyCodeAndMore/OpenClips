@@ -18,7 +18,7 @@ namespace OpenClips
                 return ruta = File.Exists(junto) ? junto : "ffmpeg";
             }
         }
-        // Solo cuenta el que viene con la app: uno instalado aparte puede ser viejo y no servir.
+        // Only the one that comes with the app counts: one installed separately may be too old to work.
         public static bool Existe { get { return File.Exists(Path.Combine(Config.Dir, "ffmpeg.exe")); } }
         public static ProcessStartInfo Info(string args)
         {
@@ -39,7 +39,7 @@ namespace OpenClips
             if (c.GrabarVoz) { nombres.Add("Discord"); pistas.Add(voz); vol.Add(c.VolVoz); }
         }
 
-        // Mezcla, volumenes y nombres de pista. La entrada 0 es el video y las demas, el audio.
+        // Mix, volumes and track names. Input 0 is the video and the rest are audio.
         public static string Salida(Config c, List<string> nombres, List<int> vol)
         {
             var a = new StringBuilder(); int n = nombres.Count;
@@ -47,7 +47,7 @@ namespace OpenClips
             var t = new List<string>();
             if (n > 0)
             {
-                // Volumen de cada fuente, con limitador para que subirla no sature.
+                // Volume of each source, with a limiter so raising it doesn't clip.
                 a.Append(" -filter_complex \"");
                 for (int i = 0; i < n; i++)
                 {
@@ -73,7 +73,7 @@ namespace OpenClips
             return a.ToString();
         }
 
-        // Une el video ya codificado con las pistas elegidas: mezcla, microfono, juego y voz.
+        // Joins the already encoded video with the chosen tracks: mix, microphone, game and voice.
         public static string Guardar(BuferVideo video, PistaAudio mic, PistaAudio juego, PistaAudio voz, string nombre, Config c)
         {
             string id = Guid.NewGuid().ToString("N");
@@ -105,7 +105,7 @@ namespace OpenClips
                 using (var p = Process.Start(info))
                 {
                     var leer = p.StandardError.ReadToEndAsync();
-                    try // el video va directo de la RAM a FFmpeg, sin archivo temporal
+                    try // the video goes straight from RAM to FFmpeg, with no temporary file
                     {
                         var s = p.StandardInput.BaseStream;
                         foreach (var d in trozos) s.Write(d.Array, d.Offset, d.Count);

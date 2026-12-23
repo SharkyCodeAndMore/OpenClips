@@ -1,4 +1,4 @@
-# Compila OpenClips con el compilador que ya trae Windows (.NET Framework 4.8).
+# Builds OpenClips with the compiler that comes with Windows (.NET Framework 4.8).
 param([string]$Destino = "$PSScriptRoot\dist", [string]$Definir = '')
 $ErrorActionPreference = 'Stop'
 $net = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'

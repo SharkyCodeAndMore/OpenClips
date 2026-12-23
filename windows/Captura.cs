@@ -6,14 +6,14 @@ using System.Threading;
 
 namespace OpenClips
 {
-    // Mantiene a FFmpeg grabando la ventana del juego hacia el bufer en RAM.
+    // Keeps FFmpeg recording the game window into the RAM buffer.
     public class Captura
     {
         public readonly BuferVideo Bufer = new BuferVideo();
         public string Descripcion = "";
-        public bool SoloMonitor;       // escritorio: no hay ventana de juego
-        public bool SoloVentana;       // OpenCapture: nunca el monitor completo
-        public Action<double, double, bool> AlEmpezar; // hora real, atraso del bufer, si empieza de cero
+        public bool SoloMonitor;       // desktop: there is no game window
+        public bool SoloVentana;       // OpenCapture: never the whole monitor
+        public Action<double, double, bool> AlEmpezar; // real time, buffer delay, whether it starts from zero
         double ultimoDato;
         Process p; Thread lector;
         volatile int generacion;
@@ -21,7 +21,7 @@ namespace OpenClips
         volatile bool recibio;
 
         static string[] disponibles;
-        // Prueba una sola vez que codificadores funcionan de verdad en esta PC.
+        // Tests once which encoders really work on this PC.
         public static string[] Disponibles()
         {
             if (disponibles != null) return disponibles;
@@ -56,22 +56,22 @@ namespace OpenClips
         {
             Nativo.RECT r; Nativo.GetClientRect(h, out r);
             uint pid; Nativo.GetWindowThreadProcessId(h, out pid);
-            // OpenCapture pasa de ventana a pantalla completa a cada rato: siempre al tamano del monitor, para no cortar el bufer.
+            // OpenCapture keeps switching between window and fullscreen: always use the monitor size, so the buffer isn't cut.
             if (Consola.Es(Nativo.RutaDe(pid))) { var m = System.Windows.Forms.Screen.FromHandle(h).Bounds; r.R = m.Width; r.B = m.Height; }
             w = Math.Max(r.R, 2); a = Math.Max(r.B, 2);
             if (c.Alto > 0 && a > c.Alto) { w = (int)Math.Round(w * (double)c.Alto / a); a = c.Alto; }
             w &= ~1; a &= ~1;
         }
 
-        // Argumentos de entrada, filtros y codificador. "origen" en microsegundos fija el reloj del video.
+        // Input, filter and encoder arguments. "origen", in microseconds, sets the video clock.
         public static string Argumentos(IntPtr h, Config c, string g, bool monitor, long origen)
         {
             int w, a; Tamano(h, c, out w, out a);
             int k = c.Kbps(w, a);
             string f = monitor ? "hmonitor=" + (ulong)Nativo.MonitorFromWindow(h, 2).ToInt64() : "hwnd=" + (ulong)h.ToInt64();
             string x = "((PTS-STARTPTS)*TB*1000000)";
-            // Windows solo entrega 1 de cada N refrescos: si los FPS no dividen al monitor (120 en 180 Hz daria 90),
-            // se captura todo y el sobrante se descarta dentro de la grafica.
+            // Windows only delivers 1 of every N refreshes: if the FPS don't divide the monitor's rate (120 on 180 Hz would give 90),
+            // everything is captured and the excess is dropped inside the graphics card.
             int hz = Nativo.Hertz(h); bool exacto = Math.Abs(hz / (double)c.Fps - Math.Round(hz / (double)c.Fps)) < 0.03;
             string filtro = "gfxcapture=" + f + ":max_framerate=" + (exacto ? c.Fps : 1000) + ":capture_cursor=1:width=" + w + ":height=" + a + ":resize_mode=scale_aspect"
                 + ",setpts='(" + x + "+if(lt(N,30),st(0,if(eq(N,0),RTCTIME,min(ld(0),RTCTIME-" + x + "))),ld(0))-" + origen + ")/(TB*1000000)'" + (exacto ? "" : ",fps=" + c.Fps);
@@ -95,12 +95,12 @@ namespace OpenClips
             ventana = h; cfg = c;
             if (deNuevo) intento = 0;
             string g = Elegida(c); bool mon = SoloMonitor || !SoloVentana && c.Fuente == "monitor";
-            // Plan B, C y D: monitor completo, otra grafica, y ambas cosas.
+            // Plans B, C and D: whole monitor, another graphics card, and both.
             if (intento % 2 == 1 && !SoloMonitor && !SoloVentana) mon = !mon;
             if (intento >= 2) { var d = Disponibles(); int i = Array.IndexOf(d, g); g = d.Length > 1 ? d[(i + 1) % d.Length] : "cpu"; }
             Bufer.Segundos = c.Segundos;
             double t0 = Nativo.Ahora();
-            // 20 ms: retraso medio entre el reloj de FFmpeg y la imagen, medido con destellos y pitidos.
+            // 20 ms: average delay between FFmpeg's clock and the picture, measured with flashes and beeps.
             string arg = Argumentos(h, c, g, mon, (long)(t0 * 1e6) - 20000) + " -muxdelay 0 -muxpreload 0 -flush_packets 1 -f mpegts pipe:1";
             int w, a; Tamano(h, c, out w, out a);
             Descripcion = w + "x" + a + " " + c.Fps + " fps, " + (c.Formato == "hevc" ? "HEVC" : "H.264") + ", " + g + (mon ? ", monitor completo" : "");
@@ -135,16 +135,16 @@ namespace OpenClips
 
         public bool Activa { get { return p != null; } }
 
-        // Se llama cada segundo: si algo fallo, prueba el siguiente plan.
+        // Called every second: if something failed, tries the next plan.
         public void Vigilar()
         {
             if (p == null) return;
             bool murio = p.HasExited; double t = Nativo.Ahora() - arranque;
-            // PC bloqueada o suspendida: se reinicia limpio en vez de rellenar el hueco.
+            // PC locked or suspended: restart clean instead of filling the gap.
             if (!murio && SoloMonitor && Nativo.Ahora() - ultimoDato > 6) { Iniciar(ventana, cfg, true); return; }
             if (!murio && (recibio || t < 6)) return;
             if (recibio && t > 10) intento = 0; else intento = (intento + 1) % 4;
-            if (murio && t < 1.5 && intento == 0) return; // no insistir sin pausa
+            if (murio && t < 1.5 && intento == 0) return; // don't keep retrying without a pause
             Registro.Log("La captura se detuvo; intento " + intento);
             Iniciar(ventana, cfg, false);
         }

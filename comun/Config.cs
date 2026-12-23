@@ -18,33 +18,33 @@ namespace OpenClips
     {
         public string Carpeta { get; set; }
         public string TeclaClip { get; set; }
-        public string TeclaGrabar { get; set; }  // grabacion continua
+        public string TeclaGrabar { get; set; }  // continuous recording
         public string TeclaMic { get; set; }
-        public int Alto { get; set; }            // 1080, 1440 o 0 = la del juego
+        public int Alto { get; set; }            // 1080, 1440 or 0 = same as the game
         public int Fps { get; set; }
         public string Formato { get; set; }      // h264, hevc
-        public string Calidad { get; set; }      // ligera, normal, alta
+        public string Calidad { get; set; }      // ligera (low), normal, alta (high)
         public int Segundos { get; set; }
         public string Grafica { get; set; }      // auto, nvidia, intel, amd
-        public string GraficaMedida { get; set; }// resultado de la prueba de rendimiento
-        public string Fuente { get; set; }       // juego, monitor
-        public bool Escritorio { get; set; }     // clips tambien sin juego
-        public string Microfono { get; set; }    // id del dispositivo, vacio = el de Windows
-        public string Pistas { get; set; }       // ambas, mezcla, separadas
+        public string GraficaMedida { get; set; }// result of the performance test
+        public string Fuente { get; set; }       // juego (game), monitor
+        public bool Escritorio { get; set; }     // clips without a game too
+        public string Microfono { get; set; }    // device id, empty = the Windows default
+        public string Pistas { get; set; }       // ambas (both), mezcla (mix), separadas (separate)
         public bool GrabarMic { get; set; }
         public bool GrabarJuego { get; set; }
         public bool GrabarVoz { get; set; }
-        public int VolMic { get; set; }          // por ciento; 100 = como llega
+        public int VolMic { get; set; }          // percent; 100 = as it arrives
         public int VolJuego { get; set; }
         public int VolVoz { get; set; }
         public bool Avisos { get; set; }
-        public bool BuscarNuevas { get; set; }   // revisar en GitHub si hay version nueva
+        public bool BuscarNuevas { get; set; }   // check GitHub for a new version
         public string Idioma { get; set; }       // auto, es, en, fr
         public bool Sonido { get; set; }
-        public string Tono { get; set; }         // suave, gota, clic
+        public string Tono { get; set; }         // suave (soft), gota (drop), clic (click)
         public List<string> ProgramasDeVoz { get; set; }
         public List<Juego> Juegos { get; set; }
-        public Dictionary<string, string> Alias { get; set; } // nombre detectado -> carpeta
+        public Dictionary<string, string> Alias { get; set; } // detected name -> folder
 
         public Config()
         {
@@ -99,7 +99,7 @@ namespace OpenClips
 
         public static Config Cargar() { return ConCandado<Config>(Leer); }
 
-        // Lee, cambia y guarda: la ventana de ajustes y la bandeja son procesos distintos.
+        // Reads, changes and saves: the settings window and the tray are separate processes.
         public static Config Editar(Action<Config> cambio)
         {
             return ConCandado<Config>(delegate
@@ -118,7 +118,7 @@ namespace OpenClips
             return Juegos.Find(delegate(Juego j) { return string.Equals(j.Exe, exe, StringComparison.OrdinalIgnoreCase); });
         }
 
-        // Lo que obliga a reiniciar el codificador si cambia.
+        // What forces the encoder to restart when it changes.
         public string FirmaVideo()
         {
             return Alto + "|" + Fps + "|" + Formato + "|" + Calidad + "|" + Grafica + "|" + GraficaMedida + "|" + Fuente;
@@ -126,7 +126,7 @@ namespace OpenClips
 
         public int Kbps(int ancho, int alto)
         {
-            // Referencias: 1080p30 = 16, 1080p60 = 25, 1440p30 = 31, 1440p60 = 50 Mbps
+            // Reference: 1080p30 = 16, 1080p60 = 25, 1440p30 = 31, 1440p60 = 50 Mbps
             double mp = ancho * (double)alto / (1920.0 * 1080.0);
             double k = 16000 * Math.Pow(mp, 1.18) * Math.Pow(Fps / 30.0, 0.66);
             if (Calidad == "ligera") k *= 0.6; else if (Calidad == "alta") k *= 1.6;

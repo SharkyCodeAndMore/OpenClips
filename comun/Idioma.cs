@@ -3,10 +3,10 @@ using System.Globalization;
 
 namespace OpenClips
 {
-    // Textos en los tres idiomas. El codigo usa el español como clave; si falta una traduccion, sale en español.
+    // Texts in the three languages. The code uses Spanish as the key; if a translation is missing, it shows in Spanish.
     public static class Txt
     {
-        static int i; // 0 español, 1 ingles, 2 frances
+        static int i; // 0 Spanish, 1 English, 2 French
         public static void Poner(string idioma)
         {
             string q = idioma == "es" || idioma == "en" || idioma == "fr" ? idioma : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;

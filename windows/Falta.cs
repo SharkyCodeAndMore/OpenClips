@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace OpenClips
 {
-    // Quien descarga solo OpenClips.exe no tiene FFmpeg: se saca del OpenClips.zip publicado, ya comprobado con su SHA-256.
+    // Whoever downloads only OpenClips.exe doesn't have FFmpeg: it is taken from the published OpenClips.zip, after checking its SHA-256.
     public static partial class Actualizador
     {
         public static void BajarFfmpeg(Action<int> avance, Func<bool> cancelado)
@@ -39,7 +39,7 @@ namespace OpenClips
     {
         readonly Label det; readonly Button si, no; readonly Panel barra, lleno; volatile bool cancelar; bool bajando;
 
-        // Devuelve true cuando ya se puede grabar.
+        // Returns true once recording is possible.
         public static bool Resolver() { using (var f = new Falta()) return f.ShowDialog() == DialogResult.OK; }
 
         public Falta()
@@ -47,7 +47,7 @@ namespace OpenClips
             AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.Black; ForeColor = Color.White; Text = "OpenClips"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 #if PRUEBA
-            StartPosition = FormStartPosition.Manual; Location = new Point(-4000, -4000); // fuera de la pantalla
+            StartPosition = FormStartPosition.Manual; Location = new Point(-4000, -4000); // off screen
 #endif
             var h = Handle; float e = DeviceDpi / 96f; Func<double, int> px = delegate(double n) { return (int)(n * e); };
             var ic = new PictureBox { Image = Icono.Dibujar(px(34), Color.White, null, true, false), Bounds = new Rectangle(px(22), px(24), px(34), px(34)) };
@@ -64,7 +64,7 @@ namespace OpenClips
         }
 
 #if PRUEBA
-        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; } } // sin quitar el foco
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; } } // without taking focus
 #endif
 
         void Bajar()
@@ -85,7 +85,7 @@ namespace OpenClips
                     if (err == null) { DialogResult = DialogResult.OK; return; }
                     si.Enabled = true; barra.Visible = false; det.Text = Txt.T("No se pudo descargar. Revisa tu internet y el espacio en tu disco, e inténtalo otra vez");
                 });
-            }).Start(); // no es de fondo: al cancelar, termina de borrar lo que quedo a medias
+            }).Start(); // not a background thread: when canceled, it finishes deleting what was left half done
         }
         void En(Action a) { if (!cancelar) try { BeginInvoke(a); } catch (InvalidOperationException) { } }
     }

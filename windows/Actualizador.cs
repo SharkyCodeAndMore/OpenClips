@@ -17,8 +17,8 @@ namespace OpenClips
 {
     public class Nueva { public string Version, Url, Sha, Pagina; }
 
-    // Busca versiones en GitHub, baja solo OpenClips.exe, comprueba su SHA-256 y lo cambia por el actual.
-    // Contrato entre versiones: "--probar" devuelve 0 y "--actualizado" avisa con el evento "Lista" cuando ya funciona.
+    // Looks for versions on GitHub, downloads only OpenClips.exe, checks its SHA-256 and replaces the current one.
+    // Contract between versions: "--probar" returns 0 and "--actualizado" signals the "Lista" event once it is working.
     public static partial class Actualizador
     {
 #if PRUEBA
@@ -39,7 +39,7 @@ namespace OpenClips
             return (HttpWebResponse)r.GetResponse();
         }
 
-        // La version mas alta que sea mayor a esta, o null.
+        // The highest version above this one, or null.
         public static Nueva Buscar() { return Buscar("OpenClips.exe", new Version(Numero)); }
         static Nueva Buscar(string archivo, Version tope)
         {
@@ -60,7 +60,7 @@ namespace OpenClips
             return mejor;
         }
 
-        // Baja un archivo publicado y comprueba su SHA-256.
+        // Downloads a published file and checks its SHA-256.
         static void Bajar(Nueva n, string f, long tope, Action<int> avance, Func<bool> cancelado)
         {
             using (var r = Pedir(n.Url)) using (var e = r.GetResponseStream()) using (var s = File.Create(f))
@@ -79,7 +79,7 @@ namespace OpenClips
             if (!sha.Equals(n.Sha, StringComparison.OrdinalIgnoreCase)) throw new Exception("la descarga llego incompleta o alterada");
         }
 
-        // Deja la version nueva al lado, ya comprobada. Lanza una excepcion si algo no cuadra.
+        // Leaves the new version next to this one, already checked. Throws an exception if something doesn't match.
         public static void Descargar(Nueva n)
         {
             string f = yo + ".nueva";
@@ -95,7 +95,7 @@ namespace OpenClips
             catch { Borrar(f); throw; }
         }
 
-        // Se llama cuando la bandeja ya cerro. Cambia el programa, lo abre y, si no funciona, regresa al anterior.
+        // Called once the tray has closed. Swaps the program, opens it and, if it doesn't work, goes back to the previous one.
         public static void Cambiar()
         {
             string nueva = yo + ".nueva", vieja = yo + ".anterior"; bool ajustes = false, movido = false; Process p = null;
@@ -124,7 +124,7 @@ namespace OpenClips
             Process.Start(yo, "--fallo" + (ajustes ? " --ajustes" : ""));
         }
 
-        // Cierra las demas ventanas de este mismo programa. Devuelve si habia alguna.
+        // Closes the other windows of this same program. Returns whether there were any.
         public static bool CerrarOtros()
         {
             bool hubo = false; int mio = Process.GetCurrentProcess().Id;
@@ -145,8 +145,8 @@ namespace OpenClips
             if (EventWaitHandle.TryOpenExisting(Prefijo + "Lista", out e)) using (e) e.Set();
         }
 
-        // Ajustes y la bandeja son procesos distintos: se entienden con este archivo.
-        // pedida, juego, descargando, error
+        // Settings and the tray are separate processes: they communicate through this file.
+        // pedida (requested), juego (in game), descargando (downloading), error
         static string Senal { get { return Path.Combine(Config.Dir, "actualizar.txt"); } }
         public static string Estado
         {
@@ -155,7 +155,7 @@ namespace OpenClips
         }
     }
 
-    // Cuadrito con botones. No roba el foco y se quita solo.
+    // Small box with buttons. Doesn't steal focus and goes away on its own.
     public class AvisoNueva : Form
     {
         readonly Timer t = new Timer { Interval = 30000 };

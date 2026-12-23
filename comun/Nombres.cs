@@ -8,7 +8,7 @@ using System.Web.Script.Serialization;
 
 namespace OpenClips
 {
-    // Reglas para saber si un programa es un juego y como se llama.
+    // Rules to tell whether a program is a game and what it is called.
     public static class Nombres
     {
         static readonly HashSet<string> nunca = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -28,7 +28,7 @@ namespace OpenClips
                 || exe.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Nombre segun la tienda de donde viene, o null si no esta en ninguna biblioteca conocida.
+        // Name according to the store it comes from, or null if it isn't in any known library.
         public static string DeTienda(string exe)
         {
             try
@@ -77,7 +77,7 @@ namespace OpenClips
             return n.Length > 0 ? n : Limpio(Path.GetFileNameWithoutExtension(exe));
         }
 
-        // Quita simbolos de marca y caracteres que Windows no permite en carpetas.
+        // Removes trademark symbols and characters that Windows doesn't allow in folders.
         public static string Limpio(string s)
         {
             s = Regex.Replace(s, "[\u2122\u00AE\u00A9]", "");
