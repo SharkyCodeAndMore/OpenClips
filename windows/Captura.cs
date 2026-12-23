@@ -25,17 +25,21 @@ namespace OpenClips
         public static string[] Disponibles()
         {
             if (disponibles != null) return disponibles;
-            var l = new System.Collections.Generic.List<string>();
+            var l = new System.Collections.Generic.List<string>(); var motivos = new System.Collections.Generic.List<string>();
             foreach (string g in new[] { "nvidia", "intel", "amd" })
             {
                 try
                 {
                     using (var x = Process.Start(Ffmpeg.Info("-v error -f lavfi -i color=s=640x360:r=30:d=0.2 -pix_fmt nv12 -c:v h264_" + Sufijo(g) + " -f null -")))
-                    { x.StandardError.ReadToEnd(); if (!x.WaitForExit(8000)) x.Kill(); else if (x.ExitCode == 0) l.Add(g); }
+                    {
+                        string s = x.StandardError.ReadToEnd().Trim();
+                        if (!x.WaitForExit(8000)) x.Kill(); else if (x.ExitCode == 0) l.Add(g); else motivos.Add(g + ": " + s.Split('\n')[0].Trim());
+                    }
                 }
                 catch (Exception e) { Registro.Log("Codificador " + g + ": " + e.Message); }
             }
-            Registro.Log("Graficas que pueden grabar: " + string.Join(", ", l.ToArray()));
+            Registro.Log("Graficas que pueden grabar: " + (l.Count > 0 ? string.Join(", ", l.ToArray()) : "ninguna, graba el procesador"));
+            if (l.Count == 0) foreach (string s in motivos) Registro.Log("No disponible " + s);
             return disponibles = l.ToArray();
         }
         static string Sufijo(string g) { return g == "nvidia" ? "nvenc" : g == "intel" ? "qsv" : "amf"; }

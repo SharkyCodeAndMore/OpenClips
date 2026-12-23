@@ -40,10 +40,11 @@ namespace OpenClips
         }
 
         // La version mas alta que sea mayor a esta, o null.
-        public static Nueva Buscar()
+        public static Nueva Buscar() { return Buscar("OpenClips.exe", new Version(Numero)); }
+        static Nueva Buscar(string archivo, Version tope)
         {
             string t; using (var r = Pedir(Api)) using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) t = s.ReadToEnd();
-            Nueva mejor = null; var tope = new Version(Numero);
+            Nueva mejor = null;
             foreach (Dictionary<string, object> x in (System.Collections.IEnumerable)new JavaScriptSerializer { MaxJsonLength = 8000000 }.DeserializeObject(t))
             {
                 Version v;
@@ -51,12 +52,31 @@ namespace OpenClips
                 foreach (Dictionary<string, object> a in (System.Collections.IEnumerable)x["assets"])
                 {
                     object d; string url = (string)a["browser_download_url"];
-                    if ((string)a["name"] != "OpenClips.exe" || !url.StartsWith(Origen) || !a.TryGetValue("digest", out d)) continue;
+                    if ((string)a["name"] != archivo || !url.StartsWith(Origen) || !a.TryGetValue("digest", out d)) continue;
                     var m = Regex.Match(d as string ?? "", "^sha256:([0-9a-fA-F]{64})$"); if (!m.Success) continue;
                     tope = v; mejor = new Nueva { Version = v.ToString(), Url = url, Sha = m.Groups[1].Value, Pagina = (string)x["html_url"] };
                 }
             }
             return mejor;
+        }
+
+        // Baja un archivo publicado y comprueba su SHA-256.
+        static void Bajar(Nueva n, string f, long tope, Action<int> avance, Func<bool> cancelado)
+        {
+            using (var r = Pedir(n.Url)) using (var e = r.GetResponseStream()) using (var s = File.Create(f))
+            {
+                var b = new byte[65536]; int k, antes = -1; long total = 0, largo = r.ContentLength;
+                while ((k = e.Read(b, 0, b.Length)) > 0)
+                {
+                    if ((total += k) > tope) throw new Exception("la descarga es demasiado grande");
+                    if (cancelado != null && cancelado()) throw new Exception("cancelada");
+                    s.Write(b, 0, k);
+                    int p = largo > 0 ? (int)(total * 100 / largo) : 0;
+                    if (avance != null && p != antes) avance(antes = p);
+                }
+            }
+            string sha; using (var h = SHA256.Create()) using (var s = File.OpenRead(f)) sha = BitConverter.ToString(h.ComputeHash(s)).Replace("-", "");
+            if (!sha.Equals(n.Sha, StringComparison.OrdinalIgnoreCase)) throw new Exception("la descarga llego incompleta o alterada");
         }
 
         // Deja la version nueva al lado, ya comprobada. Lanza una excepcion si algo no cuadra.
@@ -65,13 +85,7 @@ namespace OpenClips
             string f = yo + ".nueva";
             try
             {
-                using (var r = Pedir(n.Url)) using (var e = r.GetResponseStream()) using (var s = File.Create(f))
-                {
-                    var b = new byte[65536]; int k; long total = 0;
-                    while ((k = e.Read(b, 0, b.Length)) > 0) { if ((total += k) > 50000000) throw new Exception("la descarga es demasiado grande"); s.Write(b, 0, k); }
-                }
-                string sha; using (var h = SHA256.Create()) using (var s = File.OpenRead(f)) sha = BitConverter.ToString(h.ComputeHash(s)).Replace("-", "");
-                if (!sha.Equals(n.Sha, StringComparison.OrdinalIgnoreCase)) throw new Exception("la descarga llego incompleta o alterada");
+                Bajar(n, f, 50000000, null, null);
                 using (var p = Process.Start(new ProcessStartInfo(f, "--probar") { UseShellExecute = false }))
                 {
                     if (!p.WaitForExit(15000)) { p.Kill(); throw new Exception("la version nueva no responde"); }
@@ -163,7 +177,7 @@ namespace OpenClips
             t.Tick += delegate { Close(); }; t.Start();
             FormClosed += delegate { t.Dispose(); };
         }
-        static Button Boton(string s, Color fondo, Color letra, float e)
+        internal static Button Boton(string s, Color fondo, Color letra, float e)
         {
             var b = new Button { Text = s, BackColor = fondo, ForeColor = letra, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9), Cursor = Cursors.Hand, TabStop = false };
             b.FlatAppearance.BorderSize = 0; b.Size = new Size(b.PreferredSize.Width + (int)(20 * e), (int)(31 * e)); return b;

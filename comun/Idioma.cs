@@ -22,6 +22,13 @@ namespace OpenClips
         {
             { "Tus clips van a salir sin el sonido del juego", new[] { "Your clips won't have the game's sound", "Tes clips n'auront pas le son du jeu" } },
             { "Revisa si tu antivirus está pidiendo permiso para OpenClips", new[] { "Check if your antivirus is asking for permission for OpenClips", "Regarde si ton antivirus demande une autorisation pour OpenClips" } },
+            { "No se pudo usar tu gráfica, así que graba el procesador y el juego puede ir más lento. Actualiza los controladores de tu gráfica", new[] { "Your graphics card couldn't be used, so the processor records and the game may run slower. Update your graphics drivers", "Ta carte graphique n'a pas pu être utilisée : c'est le processeur qui enregistre et le jeu peut ralentir. Mets à jour les pilotes de ta carte graphique" } },
+            { "No se pudo descargar. Revisa tu internet y el espacio en tu disco, e inténtalo otra vez", new[] { "Couldn't download it. Check your internet and disk space, then try again", "Échec du téléchargement. Vérifie ta connexion et l'espace disque, puis réessaie" } },
+            { "Ya casi, preparando todo", new[] { "Almost there, getting everything ready", "Presque fini, préparation en cours" } },
+            { "Descargando, {0}%", new[] { "Downloading, {0}%", "Téléchargement, {0} %" } },
+            { "Descargar", new[] { "Download", "Télécharger" } },
+            { "OpenClips la descarga por ti. Son unos 90 MB y solo es esta vez", new[] { "OpenClips will download it for you. It's about 90 MB, just this once", "OpenClips le télécharge pour toi. Environ 90 Mo, une seule fois" } },
+            { "Falta una parte para grabar", new[] { "One recording piece is missing", "Il manque un élément pour enregistrer" } },
             { "Consola", new[] { "Console", "Console" } },
             { "Abrir OpenCapture", new[] { "Open OpenCapture", "Ouvrir OpenCapture" } },
             { "Descargar OpenCapture", new[] { "Download OpenCapture", "Télécharger OpenCapture" } },

@@ -18,6 +18,8 @@ namespace OpenClips
                 return ruta = File.Exists(junto) ? junto : "ffmpeg";
             }
         }
+        // Solo cuenta el que viene con la app: uno instalado aparte puede ser viejo y no servir.
+        public static bool Existe { get { return File.Exists(Path.Combine(Config.Dir, "ffmpeg.exe")); } }
         public static ProcessStartInfo Info(string args)
         {
             return new ProcessStartInfo(Ruta, args)

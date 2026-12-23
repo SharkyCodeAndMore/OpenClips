@@ -501,6 +501,15 @@ namespace OpenClips
                 if (!Nativo.SetProcessDpiAwarenessContext(new IntPtr(-4))) Registro.Log("Sin DPI por monitor");
                 Application.EnableVisualStyles();
                 Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e) { Registro.Log("ERROR " + e.Exception); };
+                if (!Ffmpeg.Existe) // descargo solo OpenClips.exe
+                {
+                    Config.Cargar(); // pone el idioma
+                    Registro.Log("Falta ffmpeg.exe junto a OpenClips.exe");
+                    if (!Falta.Resolver()) return 0;
+#if PRUEBA
+                    if (Environment.GetEnvironmentVariable("OPENCLIPS_SOLO") == "falta") return 7;
+#endif
+                }
                 if (a.Length > 1 && a[1] == "--ajustes") Process.Start(Application.ExecutablePath, "--ajustes"); // estaba abierta antes de actualizar
                 var b = new Bandeja(actualizado, fallo); Application.Run(b); cambiar = b.Reemplazar;
             }
