@@ -10,7 +10,7 @@ namespace OpenClips
     // Flecha circular abierta con un triangulo de play. Todo se dibuja en vector.
     public static class Icono
     {
-        public static Bitmap Dibujar(int n, Color tinta, Color? fondo, bool relleno, bool tachado)
+        public static Bitmap Dibujar(int n, Color tinta, Color? fondo, bool relleno, bool tachado, bool grabando = false)
         {
             var b = new Bitmap(n, n, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(b))
@@ -34,7 +34,8 @@ namespace OpenClips
                     double a = 270 * Math.PI / 180; float x = 50 + R * (float)Math.Cos(a), y = 50 + R * (float)Math.Sin(a), k = t * 1.25f;
                     g.FillPolygon(br, new[] { new PointF(x - 1, y - k), new PointF(x + k * 1.7f, y), new PointF(x - 1, y + k) });
                     var tri = new[] { new PointF(40, 32), new PointF(70, 50), new PointF(40, 68) };
-                    using (var pj = new Pen(tinta, chico ? 9 : 6) { LineJoin = LineJoin.Round })
+                    if (grabando) using (var rojo = new SolidBrush(Color.FromArgb(255, 59, 48))) g.FillEllipse(rojo, 29, 29, 42, 42);
+                    else using (var pj = new Pen(tinta, chico ? 9 : 6) { LineJoin = LineJoin.Round })
                     {
                         if (relleno) g.FillPolygon(br, tri);
                         g.DrawPolygon(pj, tri);

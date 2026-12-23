@@ -18,6 +18,7 @@ namespace OpenClips
     {
         public string Carpeta { get; set; }
         public string TeclaClip { get; set; }
+        public string TeclaGrabar { get; set; }  // grabacion continua
         public string TeclaMic { get; set; }
         public int Alto { get; set; }            // 1080, 1440 o 0 = la del juego
         public int Fps { get; set; }
@@ -37,6 +38,8 @@ namespace OpenClips
         public int VolJuego { get; set; }
         public int VolVoz { get; set; }
         public bool Avisos { get; set; }
+        public bool BuscarNuevas { get; set; }   // revisar en GitHub si hay version nueva
+        public string Idioma { get; set; }       // auto, es, en, fr
         public bool Sonido { get; set; }
         public string Tono { get; set; }         // suave, gota, clic
         public List<string> ProgramasDeVoz { get; set; }
@@ -46,12 +49,12 @@ namespace OpenClips
         public Config()
         {
             Carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenClips");
-            TeclaClip = "Alt+F6"; TeclaMic = "Alt+F7";
+            TeclaClip = "Alt+F6"; TeclaMic = "Alt+F7"; TeclaGrabar = "Alt+F8";
             Alto = 1080; Fps = 30; Formato = "h264"; Calidad = "normal"; Segundos = 60;
             Grafica = "auto"; GraficaMedida = ""; Fuente = "juego"; Microfono = "";
             Pistas = "ambas"; GrabarMic = GrabarJuego = GrabarVoz = true;
             VolMic = VolJuego = VolVoz = 100;
-            Avisos = true; Sonido = true; Tono = "suave";
+            Avisos = true; Sonido = true; Tono = "suave"; Idioma = "auto"; BuscarNuevas = true;
             ProgramasDeVoz = new List<string>();
             Juegos = new List<Juego>();
             Alias = new Dictionary<string, string>();
@@ -90,6 +93,7 @@ namespace OpenClips
             c.VolMic = Math.Max(0, Math.Min(400, c.VolMic)); c.VolJuego = Math.Max(0, Math.Min(400, c.VolJuego)); c.VolVoz = Math.Max(0, Math.Min(400, c.VolVoz));
             if (c.Fps < 10 || c.Fps > 120) c.Fps = 30;
             if (c.Segundos < 10 || c.Segundos > 600) c.Segundos = 60;
+            Txt.Poner(c.Idioma);
             return c;
         }
 
@@ -101,7 +105,7 @@ namespace OpenClips
             return ConCandado<Config>(delegate
             {
                 var c = Leer();
-                cambio(c);
+                cambio(c); Txt.Poner(c.Idioma);
                 string tmp = Ruta + ".tmp";
                 File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(c), new UTF8Encoding(false));
                 if (File.Exists(Ruta)) File.Replace(tmp, Ruta, null); else File.Move(tmp, Ruta);

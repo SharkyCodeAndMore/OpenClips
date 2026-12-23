@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Timer = System.Windows.Forms.Timer;
+
+namespace OpenClips
+{
+    public class Nueva { public string Version, Url, Sha, Pagina; }
+
+    // Busca versiones en GitHub, baja solo OpenClips.exe, comprueba su SHA-256 y lo cambia por el actual.
+    // Contrato entre versiones: "--probar" devuelve 0 y "--actualizado" avisa con el evento "Lista" cuando ya funciona.
+    public static partial class Actualizador
+    {
+#if PRUEBA
+        public static readonly string Prefijo = "OpenClipsPrueba" + Environment.GetEnvironmentVariable("OPENCLIPS_CASO") + ".";
+        static readonly string Api = Environment.GetEnvironmentVariable("OPENCLIPS_API"), Origen = "http://127.0.0.1:";
+#else
+        public const string Prefijo = "OpenClips.";
+        const string Api = "https://api.github.com/repos/SharkyCodeAndMore/OpenClips/releases?per_page=10", Origen = "https://github.com/SharkyCodeAndMore/OpenClips/releases/";
+#endif
+        static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
+        static readonly string yo = Exe;
+
+        static HttpWebResponse Pedir(string url)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var r = (HttpWebRequest)WebRequest.Create(url);
+            r.UserAgent = "OpenClips"; r.Timeout = r.ReadWriteTimeout = 20000;
+            return (HttpWebResponse)r.GetResponse();
+        }
+
+        // La version mas alta que sea mayor a esta, o null.
+        public static Nueva Buscar()
+        {
+            string t; using (var r = Pedir(Api)) using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) t = s.ReadToEnd();
+            Nueva mejor = null; var tope = new Version(Numero);
+            foreach (Dictionary<string, object> x in (System.Collections.IEnumerable)new JavaScriptSerializer { MaxJsonLength = 8000000 }.DeserializeObject(t))
+            {
+                Version v;
+                if ((bool)x["draft"] || !Version.TryParse(((string)x["tag_name"]).TrimStart('v'), out v) || v <= tope) continue;
+                foreach (Dictionary<string, object> a in (System.Collections.IEnumerable)x["assets"])
+                {
+                    object d; string url = (string)a["browser_download_url"];
+                    if ((string)a["name"] != "OpenClips.exe" || !url.StartsWith(Origen) || !a.TryGetValue("digest", out d)) continue;
+                    var m = Regex.Match(d as string ?? "", "^sha256:([0-9a-fA-F]{64})$"); if (!m.Success) continue;
+                    tope = v; mejor = new Nueva { Version = v.ToString(), Url = url, Sha = m.Groups[1].Value, Pagina = (string)x["html_url"] };
+                }
+            }
+            return mejor;
+        }
+
+        // Deja la version nueva al lado, ya comprobada. Lanza una excepcion si algo no cuadra.
+        public static void Descargar(Nueva n)
+        {
+            string f = yo + ".nueva";
+            try
+            {
+                using (var r = Pedir(n.Url)) using (var e = r.GetResponseStream()) using (var s = File.Create(f))
+                {
+                    var b = new byte[65536]; int k; long total = 0;
+                    while ((k = e.Read(b, 0, b.Length)) > 0) { if ((total += k) > 50000000) throw new Exception("la descarga es demasiado grande"); s.Write(b, 0, k); }
+                }
+                string sha; using (var h = SHA256.Create()) using (var s = File.OpenRead(f)) sha = BitConverter.ToString(h.ComputeHash(s)).Replace("-", "");
+                if (!sha.Equals(n.Sha, StringComparison.OrdinalIgnoreCase)) throw new Exception("la descarga llego incompleta o alterada");
+                using (var p = Process.Start(new ProcessStartInfo(f, "--probar") { UseShellExecute = false }))
+                {
+                    if (!p.WaitForExit(15000)) { p.Kill(); throw new Exception("la version nueva no responde"); }
+                    if (p.ExitCode != 0) throw new Exception("la version nueva no abre");
+                }
+            }
+            catch { Borrar(f); throw; }
+        }
+
+        // Se llama cuando la bandeja ya cerro. Cambia el programa, lo abre y, si no funciona, regresa al anterior.
+        public static void Cambiar()
+        {
+            string nueva = yo + ".nueva", vieja = yo + ".anterior"; bool ajustes = false, movido = false; Process p = null;
+            using (var lista = new EventWaitHandle(false, EventResetMode.ManualReset, Prefijo + "Lista"))
+                try
+                {
+                    ajustes = CerrarOtros();
+                    if (File.Exists(vieja)) File.Delete(vieja);
+                    File.Move(yo, vieja); movido = true;
+                    File.Move(nueva, yo);
+                    p = Process.Start(yo, "--actualizado" + (ajustes ? " --ajustes" : ""));
+                    for (int i = 0; i < 60; i++)
+                    {
+                        if (lista.WaitOne(500)) { Registro.Log("Actualizado desde " + Numero); return; }
+                        if (p.HasExited) break;
+                    }
+                    throw new Exception("la version nueva no arranco bien");
+                }
+                catch (Exception e)
+                {
+                    Registro.Log("Actualizar: " + e.Message);
+                    if (p != null) try { if (!p.HasExited) { p.Kill(); p.WaitForExit(5000); } } catch { }
+                    if (movido) { CerrarOtros(); Borrar(yo); if (!File.Exists(yo)) File.Move(vieja, yo); }
+                    Borrar(nueva);
+                }
+            Process.Start(yo, "--fallo" + (ajustes ? " --ajustes" : ""));
+        }
+
+        // Cierra las demas ventanas de este mismo programa. Devuelve si habia alguna.
+        static bool CerrarOtros()
+        {
+            bool hubo = false; int mio = Process.GetCurrentProcess().Id;
+            foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(yo)))
+                using (p)
+                {
+                    if (p.Id == mio || !string.Equals(Nativo.RutaDe((uint)p.Id), yo, StringComparison.OrdinalIgnoreCase)) continue;
+                    hubo = true;
+                    try { p.CloseMainWindow(); if (!p.WaitForExit(3000)) { p.Kill(); p.WaitForExit(3000); } } catch { }
+                }
+            return hubo;
+        }
+        static void Borrar(string f) { for (int i = 0; i < 10; i++) try { File.Delete(f); return; } catch { Thread.Sleep(200); } }
+
+        public static void Funciona()
+        {
+            EventWaitHandle e;
+            if (EventWaitHandle.TryOpenExisting(Prefijo + "Lista", out e)) using (e) e.Set();
+        }
+
+        // Ajustes y la bandeja son procesos distintos: se entienden con este archivo.
+        // pedida, juego, descargando, error
+        static string Senal { get { return Path.Combine(Config.Dir, "actualizar.txt"); } }
+        public static string Estado
+        {
+            get { try { return File.Exists(Senal) ? File.ReadAllText(Senal) : ""; } catch { return ""; } }
+            set { try { if (value == "") File.Delete(Senal); else File.WriteAllText(Senal, value); } catch { } }
+        }
+    }
+
+    // Cuadrito con botones. No roba el foco y se quita solo.
+    public class AvisoNueva : Form
+    {
+        readonly Timer t = new Timer { Interval = 30000 };
+        public AvisoNueva(string version, Action si)
+        {
+            AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.Black; ForeColor = Color.White;
+            var h = Handle; float e = DeviceDpi / 96f; Func<double, int> px = delegate(double n) { return (int)(n * e); };
+            var a = Screen.PrimaryScreen.WorkingArea;
+            var ic = new PictureBox { Image = Icono.Dibujar(px(30), Color.White, null, true, false), Bounds = new Rectangle(px(16), px(16), px(30), px(30)) };
+            var tit = new Label { Text = Txt.T("Hay una versión nueva de OpenClips"), Font = new Font("Segoe UI Semibold", 11), AutoSize = true, Location = new Point(px(54), px(9)) };
+            var det = new Label { Text = Txt.T("Versión {0}. Tus ajustes y tus clips no se tocan", version), Font = new Font("Segoe UI", 9), ForeColor = Color.FromArgb(170, 170, 170), AutoSize = true, Location = new Point(px(55), px(32)) };
+            Controls.Add(ic); Controls.Add(tit); Controls.Add(det);
+            var b1 = Boton(Txt.T("Actualizar"), Color.White, Color.Black, e); var b2 = Boton(Txt.T("Luego"), Color.FromArgb(34, 34, 34), Color.White, e);
+            b1.Location = new Point(px(57), px(62)); b2.Location = new Point(b1.Left + b1.Width + px(8), px(62));
+            b1.Click += delegate { Close(); si(); }; b2.Click += delegate { Close(); };
+            Controls.Add(b1); Controls.Add(b2);
+            Size = new Size(Math.Max(tit.Left + tit.PreferredWidth, det.Left + det.PreferredWidth) + px(22), px(108));
+            Location = new Point(a.Right - Width - px(24), a.Top + px(24));
+            t.Tick += delegate { Close(); }; t.Start();
+            FormClosed += delegate { t.Dispose(); };
+        }
+        static Button Boton(string s, Color fondo, Color letra, float e)
+        {
+            var b = new Button { Text = s, BackColor = fondo, ForeColor = letra, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9), Cursor = Cursors.Hand, TabStop = false };
+            b.FlatAppearance.BorderSize = 0; b.Size = new Size(b.PreferredSize.Width + (int)(20 * e), (int)(31 * e)); return b;
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Nativo.SetWindowDisplayAffinity(Handle, 0x11); }
+        protected override void OnPaint(PaintEventArgs p) { using (var l = new Pen(Color.FromArgb(60, 60, 60))) p.Graphics.DrawRectangle(l, 0, 0, Width - 1, Height - 1); }
+    }
+}

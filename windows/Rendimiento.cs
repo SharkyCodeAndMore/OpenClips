@@ -63,7 +63,7 @@ namespace OpenClips
             var r = new Dictionary<string, List<Res>>();
             for (int i = 0; i < ida.Count; i++)
             {
-                aviso("Midiendo " + (i + 1) + " de " + ida.Count + ": sigue jugando");
+                aviso(Txt.T("Prueba {0} de {1}, sigue jugando", i + 1, ida.Count));
                 var m = Medir(h, c, ida[i], 9);
                 if (m == null) continue;
                 string k = ida[i] ?? "sin grabar";

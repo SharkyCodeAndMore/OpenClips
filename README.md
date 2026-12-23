@@ -1,11 +1,13 @@
 # OpenClips
 
-Grabador de clips automático para juegos en Windows. Vive junto al reloj, detecta el juego que abres, mantiene en RAM los últimos segundos y, con una tecla, guarda un MP4 en la carpeta de ese juego.
+Guarda tus mejores jugadas en Windows sin tener que ponerte a grabar. Abres tu juego, pasa algo bueno, presionas una tecla y ya tienes el clip de lo que acaba de pasar, en la carpeta de ese juego.
 
 - **Automático:** reconoce juegos de Steam, Epic, Xbox, Riot y otros, en pantalla completa o en ventana sin bordes. También puedes agregarlos a mano.
-- **Pistas separadas:** mezcla, micrófono, juego y Discord, cada una con su volumen.
+- **Audio separado:** tu voz, el juego y Discord van cada uno por su lado para editarlos, y también todo junto para compartir. Cada uno tiene su volumen.
 - **A tu medida:** de 15 s a 2 min, 1080p, 2K o la resolución del juego, a 30, 60 o 120 fps, en H.264 o HEVC.
-- **Ligero:** comprime con el chip de video de la gráfica (NVIDIA, Intel o AMD) y no inyecta nada en el juego.
+- **Se actualiza solo con un botón:** cuando sale una versión nueva te avisa, la descarga y se vuelve a abrir. Nunca a media partida.
+- **En tu idioma:** español, inglés y francés.
+- **Ligero:** graba con la parte de la gráfica hecha para video (NVIDIA, Intel o AMD) y no modifica el juego.
 
 ## Descargar
 
@@ -13,7 +15,7 @@ Grabador de clips automático para juegos en Windows. Vive junto al reloj, detec
 2. Descomprímelo en una carpeta tuya, por ejemplo Documentos. No uses Archivos de programa: ahí no puede guardar sus ajustes.
 3. Abre `OpenClips.exe`. La primera vez muestra los ajustes; después queda junto al reloj.
 
-El programa no está firmado, así que Windows puede mostrar un aviso de SmartScreen al abrirlo.
+Windows puede avisarte que no reconoce la aplicación, porque no tiene firma digital. Para abrirla: **Más información > Ejecutar de todas formas**.
 
 Requiere Windows 11 de 64 bits. Está en versión de prueba: se ha usado con NVIDIA e Intel; AMD no se ha probado.
 
@@ -22,13 +24,15 @@ Requiere Windows 11 de 64 bits. Está en versión de prueba: se ha usado con NVI
 | Tecla | Acción |
 |---|---|
 | Alt+F6 | Guardar clip |
+| Alt+F8 | Empezar o detener una grabación continua |
 | Alt+F7 | Silenciar o activar el micrófono |
 
-Las dos se cambian en Ajustes (doble clic en el icono). Por defecto los clips van a `Videos\OpenClips`.
+Todas se cambian en Ajustes (doble clic en el icono). Por defecto los clips van a `Videos\OpenClips`.
 
-- Al minimizar un juego en pantalla completa, el búfer se pausa y continúa al volver. En ventana sin bordes sigue grabando.
-- "Clips del escritorio" graba tu pantalla también sin juego. Viene apagado. Nada se escribe en disco hasta que presionas la tecla.
-- Si un juego no se detecta, agrégalo en Ajustes > Juegos.
+- Si puedes, juega en **ventana sin bordes**: al hacer Alt+Tab sigue grabando el juego. En pantalla completa, el juego se minimiza y la grabación se pausa hasta que vuelvas.
+- "Grabar también sin juego" sirve para sacar clips de tu escritorio. Viene apagado.
+- Nada se guarda en el disco hasta que presionas la tecla.
+- Si con un juego no empieza a grabar solo, agrégalo en Ajustes > Juegos.
 
 ## Compilar
 

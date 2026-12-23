@@ -10,6 +10,7 @@ namespace OpenClips
         public string Firma; // mismo tamano y codificador: se pueden unir
         public double Inicio, Fin;
         public readonly List<byte[]> Bloques = new List<byte[]>();
+        public int Usos; public bool Fuera; // en uso por la grabacion continua; ya salio del bufer
         public int EnUltimo; // bytes usados del ultimo bloque
     }
 
@@ -64,9 +65,29 @@ namespace OpenClips
         }
         void Quitar(int i)
         {
-            if (leyendo == 0) foreach (var b in trozos[i].Bloques) if (libres.Count < 64) libres.Push(b);
+            trozos[i].Fuera = true;
+            if (leyendo == 0 && trozos[i].Usos == 0) Reciclar(trozos[i]);
             trozos.RemoveAt(i);
         }
+        void Reciclar(Trozo z) { foreach (var b in z.Bloques) if (libres.Count < 64) libres.Push(b); }
+
+        public double UltimoInicio() { lock (candado) return trozos.Count > 0 ? trozos[trozos.Count - 1].Inicio : -1; }
+
+        // El primer trozo que empieza despues de "ultimo", o nulo. "dejar" es cuantos de los mas nuevos no se tocan. Terminar con Devolver().
+        public Trozo Siguiente(double ultimo, int dejar, double cuadro, out double hasta)
+        {
+            hasta = 0;
+            lock (candado)
+            {
+                int i = trozos.Count; while (i > 0 && trozos[i - 1].Inicio > ultimo + 0.0005) i--;
+                if (i >= trozos.Count - dejar) return null;
+                var z = trozos[i]; hasta = z.Fin + cuadro;
+                if (i + 1 < trozos.Count && trozos[i + 1].Firma == z.Firma && trozos[i + 1].Inicio - z.Fin < 0.5) hasta = trozos[i + 1].Inicio;
+                if (i == trozos.Count - 1) actual = null; // solo con la captura detenida: ya no debe crecer
+                z.Usos++; return z;
+            }
+        }
+        public void Devolver(Trozo z) { lock (candado) { if (--z.Usos == 0 && z.Fuera && leyendo == 0) Reciclar(z); } }
 
         public void Agregar(byte[] b, int n)
         {
