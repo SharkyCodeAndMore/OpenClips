@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace OpenClips
 {
-    // Whoever downloads only OpenClips.exe doesn't have FFmpeg: it is taken from the published OpenClips.zip, after checking its SHA-256.
+    // Whoever downloads only OpenClips.exe doesn't have FFmpeg: it is taken from the published OpenClips.zip, after checking its SHA-256 and its signature.
     public static partial class Actualizador
     {
         public static void BajarFfmpeg(Action<int> avance, Func<bool> cancelado)

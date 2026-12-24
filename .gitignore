@@ -5,3 +5,6 @@ dist/
 *.log
 config.json
 pruebas.txt
+*.key
+*.key.pub
+*.sig

@@ -6,7 +6,7 @@ Save your best plays on Windows without setting up a recording. Open your game, 
 - **Separate audio:** your voice, the game and Discord each get their own track for editing, plus everything mixed together for sharing. You can rename them, change their volume and choose where each sound comes from.
 - **Extra channels:** add up to four more, from a program, an audio device (such as SteelSeries Sonar channels) or the whole desktop.
 - **Your way:** from 15 s to 2 min, in 1080p, 2K or the game's resolution, at 30, 60 or 120 fps, in H.264 or HEVC.
-- **One-button updates:** when a new version comes out, it tells you, downloads it and reopens. Never in the middle of a game.
+- **One-button updates:** when a new version comes out, it tells you, downloads it and reopens. Never in the middle of a game. Every update is signed: if the signature isn't ours, nothing is installed.
 - **In your language:** English, Spanish and French.
 - **Light:** it records with the part of your graphics card made for video (NVIDIA, Intel or AMD) and doesn't modify the game.
 

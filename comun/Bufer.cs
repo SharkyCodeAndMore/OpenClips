@@ -12,6 +12,7 @@ namespace OpenClips
         public readonly List<byte[]> Bloques = new List<byte[]>();
         public int Usos; public bool Fuera; // in use by the continuous recording; already out of the buffer
         public int EnUltimo; // bytes used in the last block
+        public long Bytes() { long n = EnUltimo; for (int i = 0; i < Bloques.Count - 1; i++) n += Bloques[i].Length; return n; }
     }
 
     // Reads the MPEG-TS that FFmpeg produces and keeps only the last seconds in RAM.
@@ -31,6 +32,8 @@ namespace OpenClips
         const int Bloque = 188 * 2788; // 512 KB
         readonly Stack<byte[]> libres = new Stack<byte[]>();
         int leyendo; // clips being written; meanwhile, nothing is reused
+        readonly List<Trozo> esperan = new List<Trozo>(); // out of the buffer, but maybe in a clip being written
+        long tirado; // memory dropped since the last cleanup
         public double Segundos = 60;
         public long Cuadros;
 
@@ -56,7 +59,7 @@ namespace OpenClips
             return ((long)(p[o] & 0x0E) << 29) | ((long)p[o + 1] << 22) | ((long)(p[o + 2] & 0xFE) << 14) | ((long)p[o + 3] << 7) | ((long)p[o + 4] >> 1);
         }
 
-        public void Vaciar() { lock (candado) { trozos.Clear(); libres.Clear(); actual = null; cero = -1; } }
+        public void Vaciar() { lock (candado) { foreach (var z in trozos) Tirar(z.Bloques.Count); trozos.Clear(); libres.Clear(); actual = null; cero = -1; } }
 
         void Escribir(Trozo z, byte[] p)
         {
@@ -66,10 +69,20 @@ namespace OpenClips
         void Quitar(int i)
         {
             trozos[i].Fuera = true;
-            if (leyendo == 0 && trozos[i].Usos == 0) Reciclar(trozos[i]);
+            if (trozos[i].Usos == 0) Reciclar(trozos[i]);
             trozos.RemoveAt(i);
         }
-        void Reciclar(Trozo z) { foreach (var b in z.Bloques) if (libres.Count < 64) libres.Push(b); }
+        void Reciclar(Trozo z)
+        {
+            if (leyendo > 0) { esperan.Add(z); return; }
+            foreach (var b in z.Bloques) if (libres.Count < 64) libres.Push(b); else Tirar(1);
+        }
+        // When a light scene follows a heavy one, blocks are left over. .NET would take its time and use twice the RAM: it is asked to clean up.
+        void Tirar(int bloques)
+        {
+            tirado += (long)bloques * Bloque; if (tirado < 100000000) return;
+            tirado = 0; System.Threading.ThreadPool.QueueUserWorkItem(delegate { GC.Collect(); });
+        }
 
         public double UltimoInicio() { lock (candado) return trozos.Count > 0 ? trozos[trozos.Count - 1].Inicio : -1; }
 
@@ -87,7 +100,7 @@ namespace OpenClips
                 z.Usos++; return z;
             }
         }
-        public void Devolver(Trozo z) { lock (candado) { if (--z.Usos == 0 && z.Fuera && leyendo == 0) Reciclar(z); } }
+        public void Devolver(Trozo z) { lock (candado) { if (--z.Usos == 0 && z.Fuera) Reciclar(z); } }
 
         public void Agregar(byte[] b, int n)
         {
@@ -163,7 +176,14 @@ namespace OpenClips
             }
             return sel;
         }
-        public void Soltar() { lock (candado) leyendo--; }
+        public void Soltar()
+        {
+            lock (candado)
+            {
+                if (--leyendo > 0) return;
+                foreach (var z in esperan) Reciclar(z); esperan.Clear();
+            }
+        }
     }
 
     // Audio of one track (48 kHz, stereo, 16-bit), placed by its capture time.
@@ -231,22 +251,22 @@ namespace OpenClips
             }
         }
 
-        public byte[] Extraer(double ini, double fin)
+        // "n" samples from "a", with silence where there is nothing. Ask for at most Pedazo: larger arrays aren't freed right away by .NET and pile up.
+        public const int Pedazo = 20000;
+        public byte[] Extraer(long a, int n)
         {
+            var r = new byte[n * 4];
             lock (candado)
             {
-                long a = (long)Math.Round(ini * Hz), n = (long)Math.Round((fin - ini) * Hz);
-                var r = new short[n * 2];
-                if (cabeza >= 0)
-                    for (long i = Math.Max(a, Math.Max(piso, cabeza - capacidad)); i < Math.Min(a + n, cabeza); i++)
-                    {
-                        long k = (i % capacidad) * 2, o = (i - a) * 2;
-                        r[o] = anillo[k]; r[o + 1] = anillo[k + 1];
-                    }
-                var b = new byte[r.Length * 2];
-                Buffer.BlockCopy(r, 0, b, 0, b.Length);
-                return b;
+                if (cabeza < 0) return r;
+                long i = Math.Max(a, Math.Max(piso, cabeza - capacidad)), f = Math.Min(a + n, cabeza);
+                while (i < f)
+                {
+                    long k = i % capacidad; int m = (int)Math.Min(f - i, capacidad - k);
+                    Buffer.BlockCopy(anillo, (int)(k * 4), r, (int)((i - a) * 4), m * 4); i += m;
+                }
             }
+            return r;
         }
     }
 }

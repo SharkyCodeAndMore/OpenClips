@@ -77,29 +77,63 @@ namespace OpenClips
         }
 
         // Joins the already encoded video with the chosen tracks: the mix and each source.
+        // If the folder can't be used, the clip goes to the usual one in Videos: the moment doesn't come back.
         public static string Guardar(BuferVideo video, List<Entrada> entradas, string nombre, Config c)
         {
-            string id = Guid.NewGuid().ToString("N");
-            string tmp = Path.Combine(Path.GetTempPath(), "openclips-" + id);
-            string parcial = null;
-            Directory.CreateDirectory(tmp);
+            string tmp = null;
             try
             {
                 double ini, fin;
                 var trozos = video.Tomar(1.0 / c.Fps, out ini, out fin);
                 if (trozos == null) return null;
-                entradas = Usadas(c, entradas); int n = entradas.Count;
-                for (int i = 0; i < n; i++) File.WriteAllBytes(Path.Combine(tmp, (i + 1) + ".pcm"), entradas[i].Audio.Extraer(ini, fin));
+                entradas = Usadas(c, entradas); long audio = (long)((fin - ini) * 192000) * entradas.Count, total = audio + 50000000;
+                foreach (var d in trozos) total += d.Count;
 
-                string dir = Path.Combine(c.Carpeta, nombre);
+                var donde = Disco.Donde(c.Carpeta, total); if (donde.Count == 0) throw new Exception(Txt.T("No hay espacio en el disco"));
+                // The audio waits in a temporary file; if that disk is the full one, next to the clip.
+                tmp = Path.Combine(Disco.Libre(Path.GetTempPath()) > audio + 50000000 ? Path.GetTempPath() : donde[0], "openclips-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmp);
+                for (int i = 0; i < entradas.Count; i++)
+                    using (var f = File.Create(Path.Combine(tmp, (i + 1) + ".pcm")))
+                    {
+                        long de = (long)Math.Round(ini * PistaAudio.Hz), a = de + (long)Math.Round((fin - ini) * PistaAudio.Hz);
+                        for (; de < a; de += PistaAudio.Pedazo) { var b = entradas[i].Audio.Extraer(de, (int)Math.Min(PistaAudio.Pedazo, a - de)); f.Write(b, 0, b.Length); }
+                    }
+
+                for (int k = 0; ; k++)
+                    try
+                    {
+                        string final = Unir(trozos, entradas, tmp, donde[k], nombre, c);
+                        Registro.Log("Clip " + (fin - ini).ToString("0.0") + " s: " + final);
+                        return final;
+                    }
+                    catch (Exception e)
+                    {
+                        if (k + 1 >= donde.Count) throw;
+                        Registro.Log("No se pudo guardar en " + donde[k] + ": " + e.Message);
+                    }
+            }
+            finally
+            {
+                video.Soltar();
+                if (tmp != null) try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        static string Unir(List<ArraySegment<byte>> trozos, List<Entrada> entradas, string tmp, string carpeta, string nombre, Config c)
+        {
+            string parcial = null;
+            try
+            {
+                string dir = Path.Combine(carpeta, nombre);
                 Directory.CreateDirectory(dir);
                 string baseNombre = nombre + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss");
                 string final = Path.Combine(dir, baseNombre + ".mp4");
                 for (int i = 2; File.Exists(final); i++) final = Path.Combine(dir, baseNombre + " (" + i + ").mp4");
-                parcial = Path.Combine(dir, "." + id + ".mp4");
+                parcial = Path.Combine(dir, "." + Guid.NewGuid().ToString("N") + ".mp4");
 
                 var a = new StringBuilder("-hide_banner -loglevel error -y -f mpegts -i pipe:0");
-                for (int i = 1; i <= n; i++) a.Append(" -f s16le -ar 48000 -ac 2 -i \"" + Path.Combine(tmp, i + ".pcm") + "\"");
+                for (int i = 1; i <= entradas.Count; i++) a.Append(" -f s16le -ar 48000 -ac 2 -i \"" + Path.Combine(tmp, i + ".pcm") + "\"");
                 a.Append(Salida(c, entradas));
                 a.Append(" \"" + parcial + "\"");
                 var info = Ffmpeg.Info(a.ToString()); info.RedirectStandardInput = true;
@@ -119,15 +153,9 @@ namespace OpenClips
                     if (err.Length > 0) Registro.Log("Aviso al unir: " + err.Trim());
                 }
                 File.Move(parcial, final);
-                Registro.Log("Clip " + (fin - ini).ToString("0.0") + " s: " + final);
                 return final;
             }
-            finally
-            {
-                video.Soltar();
-                try { Directory.Delete(tmp, true); } catch { }
-                if (parcial != null) try { File.Delete(parcial); } catch { }
-            }
+            finally { if (parcial != null) try { File.Delete(parcial); } catch { } }
         }
     }
 }

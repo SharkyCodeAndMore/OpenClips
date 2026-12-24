@@ -48,7 +48,9 @@ namespace OpenClips
         public int Alto { get; set; }            // 1080, 1440 or 0 = same as the game
         public int Fps { get; set; }
         public string Formato { get; set; }      // h264, hevc
-        public string Calidad { get; set; }      // ligera (low), normal, alta (high)
+        public int Mbps { get; set; }            // chosen video bitrate; 0 = according to size and FPS
+        public string Calidad { get; set; }      // ligera (low), normal, alta (high); only with Mbps = 0. Up to 0.6.0 it was the only choice
+        public const int MinMbps = 2, MaxMbps = 200;
         public int Segundos { get; set; }
         public string Grafica { get; set; }      // auto, nvidia, intel, amd, cpu
         public string GraficaMedida { get; set; }// result of the performance test
@@ -65,6 +67,7 @@ namespace OpenClips
         public int VolJuego { get; set; }
         public int VolVoz { get; set; }
         public bool Avisos { get; set; }
+        public bool Contador { get; set; }       // recording time on screen
         public bool BuscarNuevas { get; set; }   // check GitHub for a new version
         public string Idioma { get; set; }       // auto, es, en, fr
         public bool Sonido { get; set; }
@@ -128,6 +131,7 @@ namespace OpenClips
             foreach (var x in c.Canales) x.Volumen = Math.Max(0, Math.Min(400, x.Volumen));
             if (c.Alias == null) c.Alias = new Dictionary<string, string>();
             if (c.Fps < 10 || c.Fps > 120) c.Fps = 30;
+            if (c.Mbps != 0) c.Mbps = Math.Max(MinMbps, Math.Min(MaxMbps, c.Mbps));
             if (c.Segundos < 10 || c.Segundos > 600) c.Segundos = 60;
             Txt.Poner(c.Idioma);
             return c;
@@ -161,11 +165,12 @@ namespace OpenClips
         // What forces the encoder to restart when it changes.
         public string FirmaVideo()
         {
-            return Alto + "|" + Fps + "|" + Formato + "|" + Calidad + "|" + Grafica + "|" + GraficaMedida + "|" + Fuente;
+            return Alto + "|" + Fps + "|" + Formato + "|" + (Mbps > 0 ? Mbps.ToString() : Calidad) + "|" + Grafica + "|" + GraficaMedida + "|" + Fuente;
         }
 
         public int Kbps(int ancho, int alto)
         {
+            if (Mbps > 0) return Mbps * 1000;
             // Reference: 1080p30 = 16, 1080p60 = 25, 1440p30 = 31, 1440p60 = 50 Mbps
             double mp = ancho * (double)alto / (1920.0 * 1080.0);
             double k = 16000 * Math.Pow(mp, 1.18) * Math.Pow(Fps / 30.0, 0.66);

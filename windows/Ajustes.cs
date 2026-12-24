@@ -24,7 +24,7 @@ namespace OpenClips
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ajustes.xaml")) a.w = (Window)XamlReader.Load(s);
             a.raiz = (StackPanel)a.w.FindName("Raiz");
             a.nav = (StackPanel)a.w.FindName("Nav"); a.rollo = (ScrollViewer)a.w.FindName("Rollo"); a.banda = (Border)a.w.FindName("Banda");
-            a.w.Closing += delegate { Keyboard.ClearFocus(); a.Vaciar(); };
+            a.w.Closing += delegate { Keyboard.ClearFocus(); a.Vaciar(); a.Medir(false); };
             a.w.Icon = Imagen(64, true);
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Captura.Codecs(); } catch (Exception e) { Registro.Log(e.ToString()); } }); // ready by the time Video is opened
             a.Construir(); a.Vigilar(); if (a.c.BuscarNuevas) a.BuscarNueva(false);
@@ -87,7 +87,7 @@ namespace OpenClips
             var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
             s.Children.Add(new TextBlock { Text = Txt.T("Hay una versión nueva de OpenClips"), TextWrapping = TextWrapping.Wrap });
             s.Children.Add(new TextBlock { FontSize = 12, Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Text =
-                estado == "juego" ? Txt.T("Se actualiza cuando cierres el juego") : va ? Txt.T("Se va a cerrar y abrir solo") : estado == "error" ? Txt.T("No se pudo actualizar") + ". " + Txt.T("Sigues con la versión que ya tenías")
+                estado == "juego" ? Txt.T("Se actualiza cuando cierres el juego") : va ? Txt.T("Se va a cerrar y abrir solo") : estado == "firma" ? Txt.T("Actualización bloqueada") + ". " + Txt.T("No trae la firma de OpenClips. No se instaló nada") : estado == "error" ? Txt.T("No se pudo actualizar") + ". " + Txt.T("Sigues con la versión que ya tenías")
                 : Txt.T("Versión {0}. Tus ajustes y tus clips no se tocan", nueva.Version) });
             var b = new Button { Content = va ? Txt.T("Actualizando...") : Txt.T("Actualizar"), IsEnabled = !va, VerticalAlignment = VerticalAlignment.Center, Style = (Style)w.FindResource(va ? typeof(Button) : (object)"Fuerte") };
             b.Click += delegate
@@ -135,7 +135,7 @@ namespace OpenClips
         }
         void Ver()
         {
-            Vaciar(); raiz.Children.Clear(); donde = raiz; peso = pistas = version = null; revisa = null;
+            Vaciar(); Medir(seccion == "audio"); raiz.Children.Clear(); donde = raiz; peso = pistas = version = null; revisa = null;
             if (seccion == "clips") { Titulo("Clips"); Clips(); }
             else if (seccion == "video") { Titulo(Txt.T("Video")); Video(); }
             else if (seccion == "audio") { Titulo("Audio"); Audio(); }
@@ -145,13 +145,19 @@ namespace OpenClips
 
         void Clips()
         {
+            TextBlock espacio = null;
+            Action libre = delegate
+            {
+                long l = Disco.Libre(c.Carpeta); bool mal = l < Disco.Reserva; espacio.Foreground = mal ? Brushes.White : Gris();
+                espacio.Text = l < 0 ? Txt.T("Ese disco no está conectado. Mientras, tus clips se guardan en {0}", new Config().Carpeta) : Txt.T("Adentro se crea una carpeta para cada juego") + ". " + Txt.T(mal ? "Solo quedan {0} GB libres" : "Quedan {0} GB libres", Disco.Gb(l));
+            };
             var carpeta = new Button { Content = Corta(c.Carpeta), ToolTip = c.Carpeta, HorizontalAlignment = HorizontalAlignment.Right };
             carpeta.Click += delegate
             {
                 using (var d = new System.Windows.Forms.FolderBrowserDialog { SelectedPath = c.Carpeta, Description = Txt.T("¿Dónde quieres guardar tus clips?") })
-                    if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) { Poner(delegate(Config x) { x.Carpeta = d.SelectedPath; }); carpeta.Content = Corta(c.Carpeta); carpeta.ToolTip = c.Carpeta; }
+                    if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) { Poner(delegate(Config x) { x.Carpeta = d.SelectedPath; }); carpeta.Content = Corta(c.Carpeta); carpeta.ToolTip = c.Carpeta; libre(); }
             };
-            Fila(Txt.T("Dónde se guardan"), Txt.T("Adentro se crea una carpeta para cada juego"), carpeta);
+            espacio = Fila(Txt.T("Dónde se guardan"), " ", carpeta); libre();
             Segmentos(Txt.T("Duración del búfer"), Txt.T("Cuánto se guarda de lo que acaba de pasar"), c.Segundos, new object[] { 15, "15 s", 30, "30 s", 60, "1 min", 90, "1 min 30 s", 120, "2 min" }, delegate(Config x, object v) { x.Segundos = (int)v; });
             Atajo(Txt.T("Tecla para guardar un clip"), c.TeclaClip, delegate(Config x, string s) { x.TeclaClip = s; });
             Atajo(Txt.T("Tecla para grabar de corrido"), c.TeclaGrabar, delegate(Config x, string s) { x.TeclaGrabar = s; }, Txt.T("Una vez para empezar y otra para detener"));
@@ -163,8 +169,8 @@ namespace OpenClips
             Segmentos(Txt.T("Resolución"), null, c.Alto, new object[] { 1080, "1080p", 1440, "2K", 0, Txt.T("Igual que el juego") }, delegate(Config x, object v) { x.Alto = (int)v; });
             Segmentos(Txt.T("Cuadros por segundo (FPS)"), Txt.T("60 se ve fluido. 120 es para hacer cámara lenta, pero el clip pesa más"), c.Fps, new object[] { 30, "30", 60, "60", 120, "120" }, delegate(Config x, object v) { x.Fps = (int)v; });
             Codificador();
-            Segmentos(Txt.T("Calidad"), Txt.T("Entre más alta, mejor se ve, pero pesa más"), c.Calidad, new object[] { "ligera", Txt.T("Ligera"), "normal", Txt.T("Normal"), "alta", Txt.T("Alta") }, delegate(Config x, object v) { x.Calidad = (string)v; });
-            Interruptor(Txt.T("Grabar toda la pantalla mientras juegas"), Txt.T("Actívalo solo si un juego te sale en negro en los clips"), c.Fuente == "monitor", delegate(bool v) { Poner(delegate(Config x) { x.Fuente = v ? "monitor" : "juego"; }); });
+            Bitrate();
+            Interruptor(Txt.T("Grabar toda la pantalla mientras juegas"), Txt.T("Si te sales con Alt+Tab, también graba el escritorio. Úsalo si un juego te sale en negro"), c.Fuente == "monitor", delegate(bool v) { Poner(delegate(Config x) { x.Fuente = v ? "monitor" : "juego"; }); });
             peso = new TextBlock { Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; raiz.Children.Add(peso); Peso();
         }
 
@@ -198,7 +204,8 @@ namespace OpenClips
         void Audio()
         {
             raiz.Children.Add(new TextBlock { Text = Txt.T("Cada canal es un sonido de tus clips. Puedes cambiarles el nombre, el volumen y de dónde sale su sonido."), Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
-            foreach (var k in c.Canales) Canal(k);
+            sinNivel = new TextBlock { Text = Txt.T("Abre un juego para ver aquí qué tan fuerte llega cada canal."), FontSize = 12, Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4), Visibility = Visibility.Collapsed }; raiz.Children.Add(sinNivel);
+            barras.Clear(); foreach (var k in c.Canales) Canal(k);
             var agregar = new Button { Content = Txt.T("Agregar canal"), IsEnabled = c.Canales.Count < Config.MaxCanales };
             if (!agregar.IsEnabled) { agregar.Opacity = 0.45; agregar.ToolTip = Txt.T("Ya tienes los {0} que caben", Config.MaxCanales); ToolTipService.SetShowOnDisabled(agregar, true); }
             agregar.Click += delegate
@@ -234,7 +241,8 @@ namespace OpenClips
             Interruptor(Txt.T("Avisar cuando haya una versión nueva"), Txt.T("La busca en GitHub una vez al día. No manda tus datos ni tus clips"), c.BuscarNuevas, delegate(bool v) { Poner(delegate(Config x) { x.BuscarNuevas = v; }); });
             revisa = new Button { Content = Txt.T("Buscar ahora"), HorizontalAlignment = HorizontalAlignment.Right }; revisa.Click += delegate { BuscarNueva(true); };
             version = Fila(Txt.T("Versión {0}", Actualizador.Numero), " ", revisa); Version();
-            Interruptor(Txt.T("Mostrar avisos"), Txt.T("El cuadrito que sale en la esquina. No se ve en tus clips"), c.Avisos, delegate(bool v) { Poner(delegate(Config x) { x.Avisos = v; }); });
+            Interruptor(Txt.T("Mostrar avisos"), Txt.T("El cuadrito que sale en la esquina. No se ve en tus clips. Si no te sale en un juego, ponlo en ventana sin bordes"), c.Avisos, delegate(bool v) { Poner(delegate(Config x) { x.Avisos = v; }); });
+            Interruptor(Txt.T("Mostrar el tiempo de grabación"), Txt.T("Un contador en la esquina mientras grabas de corrido. No se ve en tus videos"), c.Contador, delegate(bool v) { Poner(delegate(Config x) { x.Contador = v; }); });
             Segmentos(Txt.T("Sonido al guardar un clip"), Txt.T("Haz clic en uno para escucharlo"), c.Sonido ? c.Tono : "", new object[] { "suave", Txt.T("Suave"), "gota", Txt.T("Gota"), "clic", Txt.T("Clic"), "", Txt.T("Ninguno") }, delegate(Config x, object v) { x.Sonido = (string)v != ""; if (x.Sonido) x.Tono = (string)v; }, delegate(object v) { if ((string)v != "") Aviso.Sonar((string)v); });
         }
 
@@ -266,6 +274,46 @@ namespace OpenClips
             var consola = new Button { Content = Consola.Instalada != null ? Txt.T("Abrir OpenCapture") : Txt.T("Descargar OpenCapture"), HorizontalAlignment = HorizontalAlignment.Right };
             consola.Click += delegate { Consola.Abrir(); };
             Fila(Txt.T("¿Juegas en consola? Usa OpenCapture"), Txt.T("Ves tu consola en la PC con una capturadora y OpenClips guarda los clips"), consola);
+        }
+
+        // ---- Levels ----
+        class Barra { public Border Lleno; public TextBlock Bajo, Db; public double Max; public DateTime MaxEn; public bool Voz; public double Nivel; public DateTime Suena, Fuerte = DateTime.UtcNow; public double Oido; }
+        readonly Dictionary<string, Barra> barras = new Dictionary<string, Barra>(); TextBlock sinNivel; Medidor.Lector lector;
+        System.Windows.Threading.DispatcherTimer pulso; DateTime desde;
+        // Green up to -12 dB, yellow when loud, and red from -3 dB, where it starts to distort.
+        static Brush Colores()
+        {
+            var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            Color v = Color.FromRgb(62, 190, 92), a = Color.FromRgb(240, 196, 48), r = Color.FromRgb(232, 64, 56);
+            foreach (var x in new[] { new GradientStop(v, 0), new GradientStop(v, 0.8), new GradientStop(a, 0.8), new GradientStop(a, 0.95), new GradientStop(r, 0.95), new GradientStop(r, 1) }) g.GradientStops.Add(x);
+            return g;
+        }
+        void Medir(bool si)
+        {
+            if (si == (lector != null)) return;
+            if (!si) { pulso.Stop(); lector.Dispose(); lector = null; return; }
+            lector = new Medidor.Lector(); desde = DateTime.UtcNow;
+            pulso = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) }; pulso.Tick += delegate { Pulso(); }; pulso.Start();
+        }
+        void Pulso()
+        {
+            if (lector == null) return;
+            var n = lector.Leer(); DateTime t = DateTime.UtcNow;
+            if (sinNivel != null) sinNivel.Visibility = n == null && (t - desde).TotalSeconds > 2.5 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var x in barras)
+            {
+                double p = 0; bool hay = n != null && n.TryGetValue(x.Key, out p); var b = x.Value;
+                // From -60 to 0 dB. It rises at once and falls slowly, to be readable.
+                double v = p > 0.001 ? Math.Min(1, 1 + 20 * Math.Log10(p) / 60) : 0;
+                b.Nivel = Math.Max(v, b.Nivel - 0.03); b.Lleno.Clip = new RectangleGeometry(new Rect(0, 0, b.Lleno.ActualWidth * b.Nivel, 10));
+                // The number stays at the highest of the last second; changing at every step couldn't be read.
+                if (p >= b.Max || (t - b.MaxEn).TotalSeconds > 1) { b.Max = p; b.MaxEn = t; }
+                b.Db.Text = b.Max > 0.001 ? Math.Min(0, Math.Round(20 * Math.Log10(b.Max))).ToString("0").Replace("-", "\u2212") + " dB" : "";
+                // Low: it has had sound for ten seconds and none of it has gone over -30 dB in the last thirty.
+                if (p > 0.0316) b.Fuerte = t; if (p > 0.0002) b.Oido += 0.06; if (!hay) b.Fuerte = t;
+                bool bajo = !b.Voz && hay && b.Oido > 10 && (t - b.Fuerte).TotalSeconds > 30; if (!bajo && (t - b.Fuerte).TotalSeconds < 1) b.Oido = 0;
+                b.Bajo.Visibility = bajo ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         // ---- Channels ----
@@ -307,7 +355,13 @@ namespace OpenClips
 
             string rep = Repite(k); var aviso = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
             Action<bool> avisar = delegate(bool m) { aviso.Text = rep + (m ? " " + Txt.T("Como está en la mezcla, se pueden oír doble.") : ""); aviso.Foreground = m ? Brushes.White : Gris(); aviso.Visibility = rep != "" && (m || abre) ? Visibility.Visible : Visibility.Collapsed; };
-            avisar(k.Mezcla); s.Children.Add(aviso); raiz.Children.Add(caja);
+            avisar(k.Mezcla);
+            var lleno = new Border { Background = Colores(), CornerRadius = new CornerRadius(2), Clip = new RectangleGeometry() };
+            var fila = new DockPanel { Margin = new Thickness(0, 7, 4, 0), Height = 16 }; var db = new TextBlock { Width = 50, FontSize = 12, Foreground = Gris(), TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(db, Dock.Right); fila.Children.Add(db); s.Children.Add(fila);
+            fila.Children.Add(new Border { Child = lleno, Height = 5, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromRgb(38, 38, 38)), ToolTip = Txt.T("Qué tan fuerte llega el sonido") });
+            var bajo = new TextBlock { Text = Txt.T("Llega muy bajo. Súbele en el programa o en el mezclador de volumen de Windows"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed }; s.Children.Add(bajo);
+            barras[id] = new Barra { Lleno = lleno, Bajo = bajo, Db = db, Voz = k.Tipo == "mic" || k.Tipo == "dispositivo" && !Microfonos.EsSalida(k.Fuente) };
+            s.Children.Add(aviso); raiz.Children.Add(caja);
             if (!abre) return;
 
             var det = new StackPanel { Margin = new Thickness(0, 8, 4, 0) }; s.Children.Add(det); donde = det;
@@ -448,11 +502,44 @@ namespace OpenClips
             p.Children.Add(new TextBlock { Text = Txt.T("Puedes cambiarles el nombre: así se va a llamar su carpeta. Los clips que ya tienes se quedan donde están."), Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
         }
 
+        // Slider and number for the video bitrate. "Automatic" follows the size, FPS and encoder.
+        Action verBitrate;
+        int KbpsDe(Config x) { int a = x.Alto == 0 ? (int)SystemParameters.PrimaryScreenHeight : x.Alto; return x.Kbps(a * 16 / 9, a); }
+        void Bitrate()
+        {
+            var s = new Slider { Minimum = Config.MinMbps, Maximum = Config.MaxMbps, Width = 150, TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 10, VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(s, "Bitrate");
+            var n = new TextBox { Width = 48, MaxLength = 3, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(n, "Mbps");
+            var u = new TextBlock { Text = "Mbps", Foreground = Gris(), Margin = new Thickness(6, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            var auto = new Button { Content = Txt.T("Automático"), VerticalAlignment = VerticalAlignment.Center };
+            var p = new StackPanel { Orientation = Orientation.Horizontal }; p.Children.Add(s); p.Children.Add(n); p.Children.Add(u); p.Children.Add(auto);
+            var det = Fila("Bitrate", " ", p); bool mio = false;
+            // Each change restarts the encoder and empties the buffer: it is saved once the slider has been still for a moment.
+            var espera = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+            Action guardar = delegate { espera.Stop(); int v = (int)s.Value; if (v != c.Mbps) Poner(delegate(Config x) { x.Mbps = v; }); };
+            verBitrate = delegate
+            {
+                mio = true; if (!espera.IsEnabled) s.Value = Math.Round(KbpsDe(c) / 1000.0); n.Text = ((int)s.Value).ToString(); mio = false;
+                auto.IsEnabled = espera.IsEnabled || c.Mbps > 0 || c.Calidad != "normal";
+                var r = new Config { Alto = c.Alto, Fps = c.Fps, Formato = c.Formato };
+                det.Text = Txt.T("Entre más alto, mejor se ve, pero pesa más") + ". " + Txt.T("Recomendado: {0}", Math.Round(KbpsDe(r) / 1000.0));
+            };
+            verBitrate();
+            espera.Tick += delegate { if (Mouse.LeftButton != MouseButtonState.Pressed) guardar(); };
+            s.ValueChanged += delegate { if (mio) return; n.Text = ((int)s.Value).ToString(); auto.IsEnabled = true; espera.Stop(); espera.Start(); };
+            Action escrito = delegate { int v; if (int.TryParse(n.Text.Trim(), out v) && v != (int)s.Value) s.Value = Math.Max(Config.MinMbps, Math.Min(Config.MaxMbps, v)); n.Text = ((int)s.Value).ToString(); if (espera.IsEnabled) guardar(); };
+            n.LostKeyboardFocus += delegate { escrito(); }; n.KeyDown += delegate(object o, KeyEventArgs e) { if (e.Key == Key.Enter) { escrito(); n.SelectAll(); } };
+            vaciar += delegate { if (espera.IsEnabled) guardar(); };
+            auto.Click += delegate { espera.Stop(); Poner(delegate(Config x) { x.Mbps = 0; x.Calidad = "normal"; }); };
+        }
         void Peso()
         {
             if (peso == null) return;
-            int a = c.Alto == 0 ? (int)SystemParameters.PrimaryScreenHeight : c.Alto; int k = c.Kbps(a * 16 / 9, a);
+            if (verBitrate != null) verBitrate();
+            int k = KbpsDe(c);
             peso.Text = Txt.T("Con estos ajustes, un clip completo pesa unos {0} MB, o menos si hay poco movimiento.", (k + 768) / 8 * c.Segundos / 1000) + " " + Txt.T("Grabando de corrido, unos {0} GB por hora.", ((k + 768) / 8 * 3600 / 1000000.0).ToString("0"));
+            if ((k + 768) / 8 * c.Segundos / 1000 > 1500) peso.Text += " " + Txt.T("El búfer ocupa en la memoria RAM lo mismo que un clip.");
         }
         static Brush Gris() { return new SolidColorBrush(Color.FromRgb(140, 140, 140)); }
         static string Corta(string s) { return s.Length > 44 ? s.Substring(0, 12) + "..." + s.Substring(s.Length - 29) : s; }

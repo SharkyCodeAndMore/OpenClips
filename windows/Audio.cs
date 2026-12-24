@@ -183,6 +183,10 @@ namespace OpenClips
         public volatile bool Silencio;
         public volatile bool Excluir; // records everything except that process
         public volatile string Estado = "";
+        public static volatile bool Medir; // someone is looking at the levels
+        int pico;
+        public double TomarPico() { return Interlocked.Exchange(ref pico, 0) / 32768.0; }
+        void Nivel(short[] m, int n) { int p = 0; for (int i = 0; i < n; i++) { int x = Math.Abs((int)m[i]); if (x > p) p = x; } if (p > pico) pico = p; }
         readonly string nombre;
         readonly Func<uint> pid;      // process to listen to
         readonly Func<string> mic;    // or microphone to use
@@ -331,7 +335,7 @@ namespace OpenClips
                                 if (m.Length < n * 2) m = new short[n * 2];
                                 if ((fl & 2) != 0 || Silencio) Array.Clear(m, 0, (int)n * 2); else Marshal.Copy(dat, m, 0, (int)n * 2);
                                 double t = (qpc != 0 && (fl & 4) == 0) ? qpc / 1e7 + dif : Nativo.Ahora() - n / 48000.0;
-                                t += atraso;
+                                t += atraso; if (Medir) Nivel(m, (int)n * 2);
                                 Pista.Agregar(m, (int)n, t);
                             }
                             Ok(cap.ReleaseBuffer(n), "Soltar");

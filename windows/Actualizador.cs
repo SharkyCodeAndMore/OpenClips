@@ -5,7 +5,6 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -15,9 +14,9 @@ using Timer = System.Windows.Forms.Timer;
 
 namespace OpenClips
 {
-    public class Nueva { public string Version, Url, Sha, Pagina; }
+    public class Nueva { public string Version, Url, Sha, Pagina, Archivo, Firma; }
 
-    // Looks for versions on GitHub, downloads only OpenClips.exe, checks its SHA-256 and replaces the current one.
+    // Looks for versions on GitHub, downloads only OpenClips.exe, checks its SHA-256 and its signature and replaces the current one.
     // Contract between versions: "--probar" returns 0 and "--actualizado" signals the "Lista" event once it is working.
     public static partial class Actualizador
     {
@@ -54,15 +53,26 @@ namespace OpenClips
                     object d; string url = (string)a["browser_download_url"];
                     if ((string)a["name"] != archivo || !url.StartsWith(Origen) || !a.TryGetValue("digest", out d)) continue;
                     var m = Regex.Match(d as string ?? "", "^sha256:([0-9a-fA-F]{64})$"); if (!m.Success) continue;
-                    tope = v; mejor = new Nueva { Version = v.ToString(), Url = url, Sha = m.Groups[1].Value, Pagina = (string)x["html_url"] };
+                    tope = v; mejor = new Nueva { Version = v.ToString(), Url = url, Sha = m.Groups[1].Value, Pagina = (string)x["html_url"], Archivo = archivo };
+                    // If it is missing, the version is still offered, and installing it fails with a notice.
+                    foreach (Dictionary<string, object> f in (System.Collections.IEnumerable)x["assets"])
+                        if ((string)f["name"] == archivo + ".sig" && ((string)f["browser_download_url"]).StartsWith(Origen)) mejor.Firma = (string)f["browser_download_url"];
                 }
             }
             return mejor;
         }
 
-        // Downloads a published file and checks its SHA-256.
+        static string BajarFirma(string url)
+        {
+            var b = new byte[4096]; int n = 0, k;
+            using (var r = Pedir(url)) using (var e = r.GetResponseStream()) while (n < b.Length && (k = e.Read(b, n, b.Length - n)) > 0) n += k;
+            return Encoding.ASCII.GetString(b, 0, n);
+        }
+
+        // Downloads a published file and checks its SHA-256 and its signature. Nothing may open it before this ends.
         static void Bajar(Nueva n, string f, long tope, Action<int> avance, Func<bool> cancelado)
         {
+            if (n.Firma == null) throw new FirmaMala("la version " + n.Version + " no trae la firma de " + n.Archivo);
             using (var r = Pedir(n.Url)) using (var e = r.GetResponseStream()) using (var s = File.Create(f))
             {
                 var b = new byte[65536]; int k, antes = -1; long total = 0, largo = r.ContentLength;
@@ -75,8 +85,8 @@ namespace OpenClips
                     if (avance != null && p != antes) avance(antes = p);
                 }
             }
-            string sha; using (var h = SHA256.Create()) using (var s = File.OpenRead(f)) sha = BitConverter.ToString(h.ComputeHash(s)).Replace("-", "");
-            if (!sha.Equals(n.Sha, StringComparison.OrdinalIgnoreCase)) throw new Exception("la descarga llego incompleta o alterada");
+            if (!Firma.Sha(f).Equals(n.Sha, StringComparison.OrdinalIgnoreCase)) throw new Exception("la descarga llego incompleta o alterada");
+            if (!Firma.Vale(f, n.Archivo, n.Version, BajarFirma(n.Firma))) throw new FirmaMala("la firma de " + n.Archivo + " no corresponde a la version " + n.Version);
         }
 
         // Leaves the new version next to this one, already checked. Throws an exception if something doesn't match.
@@ -170,7 +180,7 @@ namespace OpenClips
         }
 
         // Settings and the tray are separate processes: they communicate through this file.
-        // pedida (requested), juego (in game), descargando (downloading), error
+        // pedida (requested), juego (in game), descargando (downloading), error, firma (the signature did not match)
         static string Senal { get { return Path.Combine(Config.Dir, "actualizar.txt"); } }
         public static string Estado
         {
