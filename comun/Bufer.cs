@@ -177,6 +177,13 @@ namespace OpenClips
 
         public void Pausar() { lock (candado) pausada = true; }
 
+        // For a track added while already recording: same clock as the others.
+        public void Como(PistaAudio otra)
+        {
+            double a; bool p; lock (otra.candado) { a = otra.atraso; p = otra.pausada; }
+            lock (candado) { atraso = a; pausada = p; exacto = true; }
+        }
+
         // Continues at real time t0 with the clock set back; anything after that gets overwritten.
         public void Continuar(double t0, double nuevoAtraso, bool deCero)
         {

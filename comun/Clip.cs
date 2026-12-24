@@ -30,20 +30,19 @@ namespace OpenClips
         }
     }
 
+    // An audio source of the clip, with its track name and volume.
+    public class Entrada { public string Nombre; public PistaAudio Audio; public int Volumen; public bool Mezcla = true; }
+
     public static class Clip
     {
-        public static void Fuentes(Config c, PistaAudio mic, PistaAudio juego, PistaAudio voz, List<string> nombres, List<PistaAudio> pistas, List<int> vol)
-        {
-            if (c.GrabarMic) { nombres.Add(Txt.T("Microfono")); pistas.Add(mic); vol.Add(c.VolMic); }
-            if (c.GrabarJuego) { nombres.Add(Txt.T("Juego")); pistas.Add(juego); vol.Add(c.VolJuego); }
-            if (c.GrabarVoz) { nombres.Add("Discord"); pistas.Add(voz); vol.Add(c.VolVoz); }
-        }
+        // The ones that end up somewhere: with everything together, a track left out of the mix has no place.
+        public static List<Entrada> Usadas(Config c, List<Entrada> e) { return c.Pistas == "mezcla" ? e.FindAll(delegate(Entrada x) { return x.Mezcla; }) : e; }
 
         // Mix, volumes and track names. Input 0 is the video and the rest are audio.
-        public static string Salida(Config c, List<string> nombres, List<int> vol)
+        public static string Salida(Config c, List<Entrada> e)
         {
-            var a = new StringBuilder(); int n = nombres.Count;
-            bool mezcla = n > 0 && c.Pistas != "separadas", sueltas = c.Pistas != "mezcla";
+            var a = new StringBuilder(); int n = e.Count, juntas = e.FindAll(delegate(Entrada x) { return x.Mezcla; }).Count;
+            bool mezcla = juntas > 0 && c.Pistas != "separadas", sueltas = c.Pistas != "mezcla";
             var t = new List<string>();
             if (n > 0)
             {
@@ -51,30 +50,34 @@ namespace OpenClips
                 a.Append(" -filter_complex \"");
                 for (int i = 0; i < n; i++)
                 {
-                    a.Append((i > 0 ? ";" : "") + "[" + (i + 1) + ":a]volume=" + (vol[i] / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
-                    if (vol[i] > 100) a.Append(",alimiter=limit=0.95:level=0:latency=1");
-                    a.Append(mezcla && sueltas ? ",asplit=2[x" + i + "][s" + i + "]" : mezcla ? "[x" + i + "]" : "[s" + i + "]");
+                    bool m = mezcla && e[i].Mezcla;
+                    a.Append((i > 0 ? ";" : "") + "[" + (i + 1) + ":a]volume=" + (e[i].Volumen / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                    if (e[i].Volumen > 100) a.Append(",alimiter=limit=0.95:level=0:latency=1");
+                    a.Append(m && sueltas ? ",asplit=2[x" + i + "][s" + i + "]" : m ? "[x" + i + "]" : "[s" + i + "]");
                 }
                 if (mezcla)
                 {
-                    a.Append(";"); for (int i = 0; i < n; i++) a.Append("[x" + i + "]");
-                    a.Append("amix=inputs=" + n + ":normalize=0,alimiter=limit=0.95:level=0:latency=1[m]");
+                    a.Append(";"); for (int i = 0; i < n; i++) if (e[i].Mezcla) a.Append("[x" + i + "]");
+                    a.Append("amix=inputs=" + juntas + ":normalize=0,alimiter=limit=0.95:level=0:latency=1[m]");
                     t.Add(Txt.T("Mezcla"));
                 }
                 a.Append("\"");
             }
             a.Append(" -map 0:v" + (mezcla ? " -map [m]" : ""));
-            if (sueltas) for (int i = 0; i < n; i++) { a.Append(" -map [s" + i + "]"); t.Add(nombres[i]); }
+            if (sueltas) for (int i = 0; i < n; i++) { a.Append(" -map [s" + i + "]"); t.Add(e[i].Nombre); }
             a.Append(" -c:v copy -c:a aac -b:a 192k -ar 48000");
             if (c.Formato == "hevc") a.Append(" -tag:v hvc1");
             for (int i = 0; i < t.Count; i++)
-                a.Append(" -metadata:s:a:" + i + " title=" + t[i] + " -metadata:s:a:" + i + " handler_name=" + t[i]
+            {
+                string s = Nombres.Limpio(t[i]); // also removes quotes: the user can write it
+                a.Append(" -metadata:s:a:" + i + " \"title=" + s + "\" -metadata:s:a:" + i + " \"handler_name=" + s + "\""
                        + " -disposition:a:" + i + " " + (i == 0 ? "default" : "0"));
+            }
             return a.ToString();
         }
 
-        // Joins the already encoded video with the chosen tracks: mix, microphone, game and voice.
-        public static string Guardar(BuferVideo video, PistaAudio mic, PistaAudio juego, PistaAudio voz, string nombre, Config c)
+        // Joins the already encoded video with the chosen tracks: the mix and each source.
+        public static string Guardar(BuferVideo video, List<Entrada> entradas, string nombre, Config c)
         {
             string id = Guid.NewGuid().ToString("N");
             string tmp = Path.Combine(Path.GetTempPath(), "openclips-" + id);
@@ -85,10 +88,8 @@ namespace OpenClips
                 double ini, fin;
                 var trozos = video.Tomar(1.0 / c.Fps, out ini, out fin);
                 if (trozos == null) return null;
-                var nombres = new List<string>(); var pistas = new List<PistaAudio>(); var vol = new List<int>();
-                Fuentes(c, mic, juego, voz, nombres, pistas, vol);
-                int n = pistas.Count;
-                for (int i = 0; i < n; i++) File.WriteAllBytes(Path.Combine(tmp, (i + 1) + ".pcm"), pistas[i].Extraer(ini, fin));
+                entradas = Usadas(c, entradas); int n = entradas.Count;
+                for (int i = 0; i < n; i++) File.WriteAllBytes(Path.Combine(tmp, (i + 1) + ".pcm"), entradas[i].Audio.Extraer(ini, fin));
 
                 string dir = Path.Combine(c.Carpeta, nombre);
                 Directory.CreateDirectory(dir);
@@ -99,7 +100,7 @@ namespace OpenClips
 
                 var a = new StringBuilder("-hide_banner -loglevel error -y -f mpegts -i pipe:0");
                 for (int i = 1; i <= n; i++) a.Append(" -f s16le -ar 48000 -ac 2 -i \"" + Path.Combine(tmp, i + ".pcm") + "\"");
-                a.Append(Salida(c, nombres, vol));
+                a.Append(Salida(c, entradas));
                 a.Append(" \"" + parcial + "\"");
                 var info = Ffmpeg.Info(a.ToString()); info.RedirectStandardInput = true;
                 using (var p = Process.Start(info))

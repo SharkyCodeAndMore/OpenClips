@@ -14,8 +14,33 @@ namespace OpenClips
         public bool Ignorar { get; set; }
     }
 
+    // An audio track of the clips. "mic", "juego" and "voz" always exist; the rest are added by the user.
+    public class Canal
+    {
+        public string Id { get; set; }
+        public string Nombre { get; set; }       // track name; empty = the usual one
+        public string Tipo { get; set; }         // mic, juego, voz (automatic, as OpenClips picks them), dispositivo (audio device), programa (program), escritorio (everything that plays)
+        public string Fuente { get; set; }       // device id, or process name without .exe; for mic, empty = the Windows default
+        public string Origen { get; set; }       // readable name of the source; also finds a device whose id changed
+        public int Volumen { get; set; }
+        public bool Mezcla { get; set; }         // also in the mix, not only in its own track
+        public bool Activo { get; set; }
+        public Canal() { Volumen = 100; Mezcla = Activo = true; Nombre = Fuente = Origen = ""; }
+
+        public static readonly string[] Fijos = { "mic", "juego", "voz" };
+        public bool EsFijo() { return Array.IndexOf(Fijos, Id) >= 0; }
+        public string Titulo() { return !string.IsNullOrEmpty(Nombre) ? Nombre : Id == "mic" ? Txt.T("Micrófono") : Id == "juego" ? Txt.T("Juego") : Id == "voz" ? "Discord" : "Audio"; }
+        public bool Valido()
+        {
+            if (string.IsNullOrEmpty(Id)) return false;
+            if (Tipo == "escritorio" || EsFijo() && Tipo == Id) return true;
+            return (Tipo == "programa" || Tipo == "dispositivo") && !string.IsNullOrEmpty(Fuente);
+        }
+    }
+
     public class Config
     {
+        public const int MaxCanales = 7; // the three fixed ones and four more
         public string Carpeta { get; set; }
         public string TeclaClip { get; set; }
         public string TeclaGrabar { get; set; }  // continuous recording
@@ -25,16 +50,18 @@ namespace OpenClips
         public string Formato { get; set; }      // h264, hevc
         public string Calidad { get; set; }      // ligera (low), normal, alta (high)
         public int Segundos { get; set; }
-        public string Grafica { get; set; }      // auto, nvidia, intel, amd
+        public string Grafica { get; set; }      // auto, nvidia, intel, amd, cpu
         public string GraficaMedida { get; set; }// result of the performance test
         public string Fuente { get; set; }       // juego (game), monitor
         public bool Escritorio { get; set; }     // clips without a game too
-        public string Microfono { get; set; }    // device id, empty = the Windows default
         public string Pistas { get; set; }       // ambas (both), mezcla (mix), separadas (separate)
+        public List<Canal> Canales { get; set; } // audio tracks, the fixed ones first
+        // Up to 0.4.4 the three sounds were stored here. Read once to fill in Canales, and kept up to date in case that version comes back.
+        public string Microfono { get; set; }
         public bool GrabarMic { get; set; }
         public bool GrabarJuego { get; set; }
         public bool GrabarVoz { get; set; }
-        public int VolMic { get; set; }          // percent; 100 = as it arrives
+        public int VolMic { get; set; }
         public int VolJuego { get; set; }
         public int VolVoz { get; set; }
         public bool Avisos { get; set; }
@@ -56,7 +83,7 @@ namespace OpenClips
             VolMic = VolJuego = VolVoz = 100;
             Avisos = true; Sonido = true; Tono = "suave"; Idioma = "auto"; BuscarNuevas = true;
             ProgramasDeVoz = new List<string>();
-            Juegos = new List<Juego>();
+            Juegos = new List<Juego>(); Canales = new List<Canal>();
             Alias = new Dictionary<string, string>();
         }
 
@@ -89,8 +116,17 @@ namespace OpenClips
             if (c.ProgramasDeVoz == null || c.ProgramasDeVoz.Count == 0)
                 c.ProgramasDeVoz = new List<string> { "Discord", "DiscordPTB", "DiscordCanary" };
             if (c.Juegos == null) c.Juegos = new List<Juego>();
+            if (c.Canales == null) c.Canales = new List<Canal>();
+            var ids = new HashSet<string>(); c.Canales.RemoveAll(delegate(Canal x) { return x == null || !x.Valido() || !ids.Add(x.Id); });
+            var viejos = new[] { new Canal { Fuente = c.Microfono ?? "", Volumen = c.VolMic, Activo = c.GrabarMic }, new Canal { Volumen = c.VolJuego, Activo = c.GrabarJuego }, new Canal { Volumen = c.VolVoz, Activo = c.GrabarVoz } };
+            for (int i = 0; i < 3; i++)
+            {
+                var k = c.De(Canal.Fijos[i]); if (k == null) { k = viejos[i]; k.Id = k.Tipo = Canal.Fijos[i]; } else c.Canales.Remove(k);
+                c.Canales.Insert(i, k);
+            }
+            if (c.Canales.Count > MaxCanales) c.Canales.RemoveRange(MaxCanales, c.Canales.Count - MaxCanales);
+            foreach (var x in c.Canales) x.Volumen = Math.Max(0, Math.Min(400, x.Volumen));
             if (c.Alias == null) c.Alias = new Dictionary<string, string>();
-            c.VolMic = Math.Max(0, Math.Min(400, c.VolMic)); c.VolJuego = Math.Max(0, Math.Min(400, c.VolJuego)); c.VolVoz = Math.Max(0, Math.Min(400, c.VolVoz));
             if (c.Fps < 10 || c.Fps > 120) c.Fps = 30;
             if (c.Segundos < 10 || c.Segundos > 600) c.Segundos = 60;
             Txt.Poner(c.Idioma);
@@ -106,12 +142,16 @@ namespace OpenClips
             {
                 var c = Leer();
                 cambio(c); Txt.Poner(c.Idioma);
+                Canal m = c.De("mic"), j = c.De("juego"), v = c.De("voz");
+                c.Microfono = m.Tipo == "mic" ? m.Fuente : ""; c.GrabarMic = m.Activo; c.GrabarJuego = j.Activo; c.GrabarVoz = v.Activo; c.VolMic = m.Volumen; c.VolJuego = j.Volumen; c.VolVoz = v.Volumen;
                 string tmp = Ruta + ".tmp";
                 File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(c), new UTF8Encoding(false));
                 if (File.Exists(Ruta)) File.Replace(tmp, Ruta, null); else File.Move(tmp, Ruta);
                 return c;
             });
         }
+
+        public Canal De(string id) { return Canales.Find(delegate(Canal x) { return x.Id == id; }); }
 
         public Juego Buscar(string exe)
         {

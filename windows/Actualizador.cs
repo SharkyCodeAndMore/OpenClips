@@ -125,17 +125,41 @@ namespace OpenClips
         }
 
         // Closes the other windows of this same program. Returns whether there were any.
-        public static bool CerrarOtros()
+        public static bool CerrarOtros() { return CerrarOtros(yo); }
+        static bool CerrarOtros(string exe)
         {
             bool hubo = false; int mio = Process.GetCurrentProcess().Id;
-            foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(yo)))
+            foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
                 using (p)
                 {
-                    if (p.Id == mio || !string.Equals(Nativo.RutaDe((uint)p.Id), yo, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (p.Id == mio || !string.Equals(Nativo.RutaDe((uint)p.Id), exe, StringComparison.OrdinalIgnoreCase)) continue;
                     hubo = true;
                     try { p.CloseMainWindow(); if (!p.WaitForExit(3000)) { p.Kill(); p.WaitForExit(3000); } } catch { }
                 }
             return hubo;
+        }
+        // "--cerrar [program]", used by the installer: asks the open copy to exit as from its menu, so a recording isn't lost,
+        // and then closes whatever is left of that program (versions before 0.5.0 don't know how to answer).
+        public static int Cerrar(string exe)
+        {
+            EventWaitHandle e; Mutex m;
+            if (EventWaitHandle.TryOpenExisting(Prefijo + "Cerrar", out e))
+            {
+                using (e) e.Set();
+                for (int i = 0; i < 260 && Mutex.TryOpenExisting(Prefijo + "Bandeja", out m); i++) { m.Dispose(); Thread.Sleep(250); }
+            }
+            CerrarOtros(exe); return 0;
+        }
+
+        // The button only replaces the program: keeps the version shown in Windows' list of apps up to date.
+        public static void Anotar()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6D0B5C0E-6C0B-4C55-9C35-0E1B7F5A2C41}_is1", true))
+                    if (k != null && string.Equals((k.GetValue("InstallLocation") as string ?? "").TrimEnd('\\'), Path.GetDirectoryName(yo), StringComparison.OrdinalIgnoreCase) && (k.GetValue("DisplayVersion") as string) != Numero) k.SetValue("DisplayVersion", Numero);
+            }
+            catch (Exception x) { Registro.Log("Lista de aplicaciones: " + x.Message); }
         }
         static void Borrar(string f) { for (int i = 0; i < 10; i++) try { File.Delete(f); return; } catch { Thread.Sleep(200); } }
 

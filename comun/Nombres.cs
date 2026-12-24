@@ -74,7 +74,16 @@ namespace OpenClips
             try { var v = FileVersionInfo.GetVersionInfo(exe); n = v.ProductName; if (string.IsNullOrWhiteSpace(n)) n = v.FileDescription; } catch { }
             if (string.IsNullOrWhiteSpace(n) || Regex.IsMatch(n, "unreal|unity|bootstrap|java|openjdk|electron", RegexOptions.IgnoreCase)) n = titulo;
             n = Limpio(n ?? "");
-            return n.Length > 0 ? n : Limpio(Path.GetFileNameWithoutExtension(exe));
+            return ConEspacios(exe, n.Length > 0 ? n : Limpio(Path.GetFileNameWithoutExtension(exe)));
+        }
+
+        // "SilverPalace" becomes "Silver Palace" when one of its folders is written that way.
+        public static string ConEspacios(string exe, string n)
+        {
+            if (n.IndexOf(' ') >= 0) return n;
+            foreach (string d in exe.Split('\\'))
+                if (d.IndexOf(' ') > 0 && string.Equals(d.Replace(" ", ""), n, StringComparison.OrdinalIgnoreCase)) return Limpio(d);
+            return n;
         }
 
         // Removes trademark symbols and characters that Windows doesn't allow in folders.

@@ -15,7 +15,7 @@ namespace OpenClips
     // Settings window. Each change is saved right away and the tray picks it up within a second.
     public class Ajustes
     {
-        Window w; StackPanel raiz; Config c = Config.Cargar(); TextBlock peso, pistas; Nueva nueva; string estado = "", enVersion = ""; Border banda; TextBlock version; Button revisa;
+        Window w; StackPanel raiz, donde, nav; ScrollViewer rollo; Action vaciar; Config c = Config.Cargar(); TextBlock peso, pistas; Nueva nueva; string estado = "", enVersion = ""; Border banda; TextBlock version; Button revisa;
         const string Arranque = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         public static void Abrir()
@@ -23,7 +23,10 @@ namespace OpenClips
             var a = new Ajustes();
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ajustes.xaml")) a.w = (Window)XamlReader.Load(s);
             a.raiz = (StackPanel)a.w.FindName("Raiz");
+            a.nav = (StackPanel)a.w.FindName("Nav"); a.rollo = (ScrollViewer)a.w.FindName("Rollo"); a.banda = (Border)a.w.FindName("Banda");
+            a.w.Closing += delegate { Keyboard.ClearFocus(); a.Vaciar(); };
             a.w.Icon = Imagen(64, true);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Captura.Codecs(); } catch (Exception e) { Registro.Log(e.ToString()); } }); // ready by the time Video is opened
             a.Construir(); a.Vigilar(); if (a.c.BuscarNuevas) a.BuscarNueva(false);
             a.w.SourceInitialized += delegate { int si = 1; Nativo.DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(a.w).Handle, 20, ref si, 4); };
             new Application().Run(a.w);
@@ -34,6 +37,12 @@ namespace OpenClips
             using (var m = new MemoryStream())
             { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); m.Position = 0; return BitmapFrame.Create(m, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); }
         }
+        ContextMenu Menu(Button b)
+        {
+            return new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 460, Style = (Style)w.FindResource(typeof(ContextMenu)), ItemContainerStyle = (Style)w.FindResource(typeof(MenuItem)) };
+        }
+        // Saves right now the volumes that were still moving.
+        void Vaciar() { var v = vaciar; vaciar = null; if (v != null) v(); }
         void Poner(Action<Config> f) { c = Config.Editar(f); Peso(); Orden(); }
 
         void Orden()
@@ -41,27 +50,30 @@ namespace OpenClips
             if (pistas == null) return;
             var l = new List<string>();
             if (c.Pistas != "separadas") l.Add(Txt.T("todo junto"));
-            if (c.Pistas != "mezcla") { if (c.GrabarMic) l.Add(Txt.T("micrófono")); if (c.GrabarJuego) l.Add(Txt.T("juego")); if (c.GrabarVoz) l.Add("Discord"); }
-            if (!c.GrabarMic && !c.GrabarJuego && !c.GrabarVoz) { pistas.Text = Txt.T("Apagaste los tres sonidos: tus clips van a salir mudos."); return; }
+            var act = c.Canales.FindAll(delegate(Canal k) { return k.Activo; }); bool junto = act.Exists(delegate(Canal k) { return k.Mezcla; });
+            if (c.Pistas != "mezcla") foreach (var k in act) l.Add(k.Titulo());
+            if (act.Count == 0) { pistas.Text = Txt.T("Apagaste todos los canales: tus clips van a salir mudos."); return; }
+            if (!junto && c.Pistas == "mezcla") { pistas.Text = Txt.T("Ningún sonido entra en la mezcla: tus clips van a salir mudos."); return; }
+            if (!junto && c.Pistas == "ambas") l.RemoveAt(0);
             if (l.Count == 1) { pistas.Text = c.Pistas == "separadas" ? Txt.T("El clip trae un solo audio: {0}.", l[0]) : Txt.T("El clip trae un solo audio, con todo junto."); return; }
             string s = ""; for (int i = 0; i < l.Count; i++) s += (i > 0 ? ", " : "") + (i + 1) + ". " + l[i];
             pistas.Text = Txt.T("En tu editor vas a ver estas pistas: {0}.", s) + " " + (c.Pistas == "separadas" ? Txt.T("Si solo abres el clip para verlo, normalmente se oye nada más la primera.") : Txt.T("Si solo abres el clip para verlo, se oye todo junto."));
         }
 
-        void Version() { version.Text = enVersion; version.Visibility = enVersion == "" ? Visibility.Collapsed : Visibility.Visible; }
+        void Version() { if (version == null) return; version.Text = enVersion; version.Visibility = enVersion == "" ? Visibility.Collapsed : Visibility.Visible; }
 
         void BuscarNueva(bool decir)
         {
-            revisa.IsEnabled = false; if (decir) { enVersion = Txt.T("Buscando..."); Version(); }
+            if (revisa != null) revisa.IsEnabled = false; if (decir) { enVersion = Txt.T("Buscando..."); Version(); }
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 Nueva n = null; bool bien = true;
                 try { n = Actualizador.Buscar(); } catch (Exception e) { bien = false; Registro.Log("Buscar version: " + e.Message); }
                 w.Dispatcher.BeginInvoke((Action)delegate
                 {
-                    revisa.IsEnabled = true; if (bien) nueva = n;
+                    if (revisa != null) revisa.IsEnabled = true; if (bien) nueva = n;
                     enVersion = !bien ? (decir ? Txt.T("No se pudo revisar. Checa tu internet") : "") : n != null ? Txt.T("Ya salió la {0}", n.Version) : Txt.T("Tienes la más nueva");
-                    Version(); Banda(); if (decir && n != null) banda.BringIntoView();
+                    Version(); Banda(); 
                 });
             });
         }
@@ -98,17 +110,41 @@ namespace OpenClips
             t.Tick += delegate { string e = Actualizador.Estado; if (e != estado) { estado = e; Banda(); } }; t.Start();
         }
 
-        void Rehacer() { raiz.Children.Clear(); peso = pistas = null; Construir(); }
+        void Rehacer() { Construir(); }
 
+        // ---- Sections: only one is on screen at a time ----
+        string seccion = "clips", abierto = ""; // open channel
         void Construir()
         {
-            var cab = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            cab.Children.Add(new Image { Source = Imagen(72, false), Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0) });
-            cab.Children.Add(new TextBlock { Text = "OpenClips", FontSize = 24, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            raiz.Children.Add(cab);
-            banda = new Border { CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromRgb(26, 26, 26)), Padding = new Thickness(16, 10, 10, 10), Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed }; raiz.Children.Add(banda); Banda();
+            nav.Children.Clear();
+            var cab = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 20) };
+            cab.Children.Add(new Image { Source = Imagen(72, false), Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0) });
+            var tit = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            tit.Children.Add(new TextBlock { Text = "OpenClips", FontSize = 18, FontWeight = FontWeights.SemiBold });
+            tit.Children.Add(new TextBlock { Text = Txt.T("Versión {0}", Actualizador.Numero), FontSize = 12, Foreground = Gris() });
+            cab.Children.Add(tit);
+            nav.Children.Add(cab);
+            var s = new[] { "clips", "Clips", "video", Txt.T("Video"), "audio", "Audio", "juegos", Txt.T("Juegos"), "general", Txt.T("General") };
+            for (int i = 0; i < s.Length; i += 2)
+            {
+                string id = s[i];
+                var r = new RadioButton { Content = s[i + 1], GroupName = "nav", Style = (Style)w.FindResource("Nav"), IsChecked = id == seccion };
+                r.Checked += delegate { Keyboard.ClearFocus(); seccion = id; abierto = ""; Ver(); rollo.ScrollToTop(); }; nav.Children.Add(r);
+            }
+            Banda(); Ver();
+        }
+        void Ver()
+        {
+            Vaciar(); raiz.Children.Clear(); donde = raiz; peso = pistas = version = null; revisa = null;
+            if (seccion == "clips") { Titulo("Clips"); Clips(); }
+            else if (seccion == "video") { Titulo(Txt.T("Video")); Video(); }
+            else if (seccion == "audio") { Titulo("Audio"); Audio(); }
+            else if (seccion == "juegos") { Titulo(Txt.T("Juegos")); Juegos(); }
+            else { Titulo(Txt.T("General")); General(); }
+        }
 
-            Titulo("Clips");
+        void Clips()
+        {
             var carpeta = new Button { Content = Corta(c.Carpeta), ToolTip = c.Carpeta, HorizontalAlignment = HorizontalAlignment.Right };
             carpeta.Click += delegate
             {
@@ -118,40 +154,76 @@ namespace OpenClips
             Fila(Txt.T("Dónde se guardan"), Txt.T("Adentro se crea una carpeta para cada juego"), carpeta);
             Segmentos(Txt.T("Duración del búfer"), Txt.T("Cuánto se guarda de lo que acaba de pasar"), c.Segundos, new object[] { 15, "15 s", 30, "30 s", 60, "1 min", 90, "1 min 30 s", 120, "2 min" }, delegate(Config x, object v) { x.Segundos = (int)v; });
             Atajo(Txt.T("Tecla para guardar un clip"), c.TeclaClip, delegate(Config x, string s) { x.TeclaClip = s; });
-
             Atajo(Txt.T("Tecla para grabar de corrido"), c.TeclaGrabar, delegate(Config x, string s) { x.TeclaGrabar = s; }, Txt.T("Una vez para empezar y otra para detener"));
+            Interruptor(Txt.T("Grabar también sin juego"), Txt.T("Para sacar clips de tu escritorio cuando no estás jugando. La gráfica trabaja todo el tiempo"), c.Escritorio, delegate(bool v) { Poner(delegate(Config x) { x.Escritorio = v; }); });
+        }
 
-            Titulo(Txt.T("Video"));
+        void Video()
+        {
             Segmentos(Txt.T("Resolución"), null, c.Alto, new object[] { 1080, "1080p", 1440, "2K", 0, Txt.T("Igual que el juego") }, delegate(Config x, object v) { x.Alto = (int)v; });
             Segmentos(Txt.T("Cuadros por segundo (FPS)"), Txt.T("60 se ve fluido. 120 es para hacer cámara lenta, pero el clip pesa más"), c.Fps, new object[] { 30, "30", 60, "60", 120, "120" }, delegate(Config x, object v) { x.Fps = (int)v; });
-            Segmentos(Txt.T("Formato"), Txt.T("H.264 se abre en cualquier lado. HEVC pesa menos, pero algunos programas no lo abren"), c.Formato, new object[] { "h264", "H.264", "hevc", "HEVC" }, delegate(Config x, object v) { x.Formato = (string)v; });
+            Codificador();
             Segmentos(Txt.T("Calidad"), Txt.T("Entre más alta, mejor se ve, pero pesa más"), c.Calidad, new object[] { "ligera", Txt.T("Ligera"), "normal", Txt.T("Normal"), "alta", Txt.T("Alta") }, delegate(Config x, object v) { x.Calidad = (string)v; });
-            var op = new List<object> { "auto", Txt.T("Automático") };
-            foreach (string g in Captura.Disponibles()) { op.Add(g); op.Add(Bandeja.Nom(g)); }
-            Segmentos(Txt.T("Gráfica para grabar"), op.Count == 2 ? Txt.T("No se pudo usar tu gráfica, así que graba el procesador y el juego puede ir más lento. Actualiza los controladores de tu gráfica") : c.GraficaMedida != "" ? Txt.T("En tu última prueba, el juego corrió mejor grabando con {0}. Automático usa esa", Bandeja.Nom(c.GraficaMedida)) : Txt.T("Si el juego va más lento al grabar, prueba con otra"), c.Grafica, op.ToArray(), delegate(Config x, object v) { x.Grafica = (string)v; });
             Interruptor(Txt.T("Grabar toda la pantalla mientras juegas"), Txt.T("Actívalo solo si un juego te sale en negro en los clips"), c.Fuente == "monitor", delegate(bool v) { Poner(delegate(Config x) { x.Fuente = v ? "monitor" : "juego"; }); });
-            Interruptor(Txt.T("Grabar también sin juego"), Txt.T("Para sacar clips de tu escritorio cuando no estás jugando. La gráfica trabaja todo el tiempo"), c.Escritorio, delegate(bool v) { Poner(delegate(Config x) { x.Escritorio = v; }); });
             peso = new TextBlock { Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; raiz.Children.Add(peso); Peso();
+        }
 
-            Titulo("Audio");
-            var mic = new ComboBox { Width = 330, HorizontalAlignment = HorizontalAlignment.Right };
-            mic.Items.Add(new ComboBoxItem { Content = Txt.T("El que use Windows"), Tag = "" });
-            foreach (var m in Microfonos.Lista()) mic.Items.Add(new ComboBoxItem { Content = m.Value, Tag = m.Key });
-            mic.SelectedIndex = 0;
-            foreach (ComboBoxItem i in mic.Items) if ((string)i.Tag == c.Microfono) mic.SelectedItem = i;
-            mic.SelectionChanged += delegate { string id = (string)((ComboBoxItem)mic.SelectedItem).Tag; Poner(delegate(Config x) { x.Microfono = id; }); };
-            Fila(Txt.T("Tu micrófono"), null, mic);
-            Atajo(Txt.T("Tecla para silenciar el micrófono"), c.TeclaMic, delegate(Config x, string s) { x.TeclaMic = s; });
-            Interruptor(Txt.T("Grabar tu voz"), c.GrabarMic, delegate(bool v) { Poner(delegate(Config x) { x.GrabarMic = v; }); });
-            Interruptor(Txt.T("Grabar el sonido del juego"), c.GrabarJuego, delegate(bool v) { Poner(delegate(Config x) { x.GrabarJuego = v; }); });
-            Interruptor(Txt.T("Grabar a tus amigos en Discord"), c.GrabarVoz, delegate(bool v) { Poner(delegate(Config x) { x.GrabarVoz = v; }); });
-            Volumen(Txt.T("Volumen de tu voz"), Txt.T("Súbelo si casi no se te oye en los clips"), c.VolMic, delegate(Config x, int v) { x.VolMic = v; });
-            Volumen(Txt.T("Volumen del juego"), null, c.VolJuego, delegate(Config x, int v) { x.VolJuego = v; });
-            Volumen(Txt.T("Volumen de Discord"), null, c.VolVoz, delegate(Config x, int v) { x.VolVoz = v; });
+        // Who records and in which format, in a single list. What this PC doesn't have is shown too, but can't be chosen.
+        void Codificador()
+        {
+            var hay = Captura.Codecs(); var l = new ComboBox { Width = 330, MaxDropDownHeight = 420, HorizontalAlignment = HorizontalAlignment.Right }; TextBlock det = null;
+            string auto = Captura.Elegida(new Config { GraficaMedida = c.GraficaMedida });
+            var op = new[] { "auto", Txt.T("Automático"), "nvidia", "NVIDIA NVENC", "amd", "AMD AMF", "intel", "Intel Quick Sync", "cpu", Txt.T("Procesador") };
+            for (int i = 0; i < op.Length; i += 2)
+                foreach (string f in new[] { "h264", "hevc" })
+                {
+                    bool si = hay.Contains((op[i] == "auto" ? auto : op[i]) + " " + f);
+                    var x = new ComboBoxItem { Tag = op[i] + " " + f, IsEnabled = si, Content = op[i + 1] + ", " + (f == "hevc" ? "HEVC (H.265)" : "H.264") + (si ? "" : " (" + Txt.T("no disponible") + ")") };
+                    l.Items.Add(x); if (op[i] == c.Grafica && f == c.Formato) l.SelectedItem = x;
+                }
+            if (l.SelectedItem == null) l.SelectedIndex = 0;
+            Action di = delegate
+            {
+                string a = auto == "cpu" ? Txt.T("tu procesador") : Bandeja.Nom(auto);
+                string s = hay.Count == 2 ? Txt.T("No se pudo usar tu gráfica, así que graba el procesador y el juego puede ir más lento. Actualiza los controladores de tu gráfica")
+                    : c.Grafica == "cpu" ? Txt.T("El procesador también corre tu juego, así que puede ir más lento. Mejor usa tu gráfica si puedes")
+                    : c.Grafica == "auto" ? c.GraficaMedida != "" ? Txt.T("En tu última prueba, el juego corrió mejor grabando con {0}. Automático usa esa", a) : Txt.T("Automático usa {0}", a)
+                    : Txt.T("Si el juego va más lento al grabar, prueba con otro");
+                det.Text = s + ". " + (c.Formato == "hevc" ? Txt.T("HEVC pesa menos, pero algunos programas no lo abren") : Txt.T("H.264 se abre en cualquier lado"));
+            };
+            det = Fila(Txt.T("Codificador"), " ", l); di();
+            l.SelectionChanged += delegate { var t = ((string)((ComboBoxItem)l.SelectedItem).Tag).Split(' '); Poner(delegate(Config x) { x.Grafica = t[0]; x.Formato = t[1]; }); di(); };
+        }
+
+        void Audio()
+        {
+            raiz.Children.Add(new TextBlock { Text = Txt.T("Cada canal es un sonido de tus clips. Puedes cambiarles el nombre, el volumen y de dónde sale su sonido."), Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            foreach (var k in c.Canales) Canal(k);
+            var agregar = new Button { Content = Txt.T("Agregar canal"), IsEnabled = c.Canales.Count < Config.MaxCanales };
+            if (!agregar.IsEnabled) { agregar.Opacity = 0.45; agregar.ToolTip = Txt.T("Ya tienes los {0} que caben", Config.MaxCanales); ToolTipService.SetShowOnDisabled(agregar, true); }
+            agregar.Click += delegate
+            {
+                Fuentes(agregar, null, delegate(Canal n)
+                {
+                    n.Id = Guid.NewGuid().ToString("N").Substring(0, 8); abierto = n.Id;
+                    Poner(delegate(Config x) { if (x.Canales.Count < Config.MaxCanales) x.Canales.Add(n); }); Ver();
+                });
+            };
+            var normal = new Button { Content = Txt.T("Restablecer todo"), Margin = new Thickness(8, 0, 0, 0) }; bool seguro = false;
+            normal.Click += delegate
+            {
+                if (!seguro) { seguro = true; normal.Content = Txt.T("¿Seguro? Se quitan tus cambios"); return; }
+                Vaciar(); abierto = ""; Poner(delegate(Config x) { x.Canales.Clear(); foreach (string id in OpenClips.Canal.Fijos) x.Canales.Add(new Canal { Id = id, Tipo = id }); }); Ver();
+            };
+            normal.LostKeyboardFocus += delegate { if (seguro) { seguro = false; normal.Content = Txt.T("Restablecer todo"); } };
+            var bs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 12) }; bs.Children.Add(agregar); bs.Children.Add(normal); raiz.Children.Add(bs);
             Segmentos(Txt.T("Cómo se guarda el audio"), Txt.T("Junto para compartir, separado para editar"), c.Pistas, new object[] { "mezcla", Txt.T("Junto"), "separadas", Txt.T("Separado"), "ambas", Txt.T("Los dos") }, delegate(Config x, object v) { x.Pistas = (string)v; });
             pistas = new TextBlock { Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; raiz.Children.Add(pistas); Orden();
+            Atajo(Txt.T("Tecla para silenciar el micrófono"), c.TeclaMic, delegate(Config x, string s) { x.TeclaMic = s; });
+        }
 
-            Titulo(Txt.T("General"));
+        void General()
+        {
             Segmentos(Txt.T("Idioma"), null, c.Idioma, new object[] { "auto", Txt.T("El de Windows"), "es", "Español", "en", "English", "fr", "Français" }, delegate(Config x, object v) { x.Idioma = (string)v; w.Dispatcher.BeginInvoke((Action)Rehacer); });
             bool auto; using (var k = Registry.CurrentUser.OpenSubKey(Arranque)) auto = k != null && k.GetValue("OpenClips") != null;
             Interruptor(Txt.T("Abrir al prender la PC"), auto, delegate(bool v)
@@ -164,14 +236,16 @@ namespace OpenClips
             version = Fila(Txt.T("Versión {0}", Actualizador.Numero), " ", revisa); Version();
             Interruptor(Txt.T("Mostrar avisos"), Txt.T("El cuadrito que sale en la esquina. No se ve en tus clips"), c.Avisos, delegate(bool v) { Poner(delegate(Config x) { x.Avisos = v; }); });
             Segmentos(Txt.T("Sonido al guardar un clip"), Txt.T("Haz clic en uno para escucharlo"), c.Sonido ? c.Tono : "", new object[] { "suave", Txt.T("Suave"), "gota", Txt.T("Gota"), "clic", Txt.T("Clic"), "", Txt.T("Ninguno") }, delegate(Config x, object v) { x.Sonido = (string)v != ""; if (x.Sonido) x.Tono = (string)v; }, delegate(object v) { if ((string)v != "") Aviso.Sonar((string)v); });
+        }
 
-            Titulo(Txt.T("Juegos"));
+        void Juegos()
+        {
             raiz.Children.Add(new TextBlock { Text = Txt.T("No tienes que hacer nada: abre tu juego y OpenClips empieza a grabar solo. Si con alguno no pasa, agrégalo aquí una vez y ya lo va a reconocer siempre."), Foreground = Gris(), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 6) });
             var lista = new StackPanel();
             var abiertos = new Button { Content = Txt.T("Elegir de los abiertos") };
             abiertos.Click += delegate
             {
-                var m = new ContextMenu { PlacementTarget = abiertos, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+                var m = Menu(abiertos);
                 foreach (var k in Abiertos())
                 {
                     string exe = k.Key, n = k.Value; var i = new MenuItem { Header = n.Replace("_", "__"), ToolTip = exe };
@@ -189,11 +263,139 @@ namespace OpenClips
             var botones = new StackPanel { Orientation = Orientation.Horizontal }; botones.Children.Add(abiertos); botones.Children.Add(buscar);
             Fila(Txt.T("Agregar un juego"), Txt.T("Lo más fácil: ábrelo primero y elígelo de la lista"), botones);
             raiz.Children.Add(lista); Juegos(lista);
-
-            Titulo(Txt.T("Consola"));
             var consola = new Button { Content = Consola.Instalada != null ? Txt.T("Abrir OpenCapture") : Txt.T("Descargar OpenCapture"), HorizontalAlignment = HorizontalAlignment.Right };
             consola.Click += delegate { Consola.Abrir(); };
             Fila(Txt.T("¿Juegas en consola? Usa OpenCapture"), Txt.T("Ves tu consola en la PC con una capturadora y OpenClips guarda los clips"), consola);
+        }
+
+        // ---- Channels ----
+        void Cambia(string id, Action<Canal> f) { Poner(delegate(Config x) { var y = x.De(id); if (y != null) f(y); }); }
+
+        static string Origen(Canal k)
+        {
+            if (k.Tipo == "mic") return k.Fuente == "" ? Txt.T("El micrófono que use Windows") : Microfonos.Nombre(k.Fuente) ?? Txt.T("No está conectado, se usa el de Windows");
+            if (k.Tipo == "juego") return Txt.T("El juego que tengas abierto");
+            if (k.Tipo == "voz") return Txt.T("Tus amigos en Discord");
+            if (k.Tipo == "escritorio") return Txt.T("Todo lo que suena en la PC");
+            if (k.Tipo == "programa") return k.Origen != "" ? k.Origen : k.Fuente;
+            return k.Origen + (Microfonos.Conectado(k.Fuente, k.Origen) == "" ? ". " + Txt.T("No está conectado") : "");
+        }
+        // What this channel repeats from the others, if anything.
+        static string Repite(Canal k)
+        {
+            if (k.Tipo == "escritorio") return Txt.T("Repite el juego, Discord y tus otros canales.");
+            return !k.EsFijo() && k.Tipo == "dispositivo" && Microfonos.EsSalida(k.Fuente) ? Txt.T("Si por aquí también suenan el juego o Discord, se repiten.") : "";
+        }
+
+        // One line per channel; "Editar" opens the rest below it.
+        void Canal(Canal k)
+        {
+            string id = k.Id; bool abre = abierto == id;
+            var s = new StackPanel(); var caja = new Border { Child = s, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromRgb(18, 18, 18)), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(abre ? Color.FromRgb(70, 70, 70) : Color.FromRgb(30, 30, 30)), Padding = new Thickness(14, 10, 10, 10), Margin = new Thickness(0, 8, 0, 0) };
+            var g = new Grid(); for (int i = 0; i < 4; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            var si = new CheckBox { IsChecked = k.Activo, ToolTip = Txt.T("Grabar este canal"), VerticalAlignment = VerticalAlignment.Center }; System.Windows.Automation.AutomationProperties.SetName(si, k.Titulo());
+            var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) };
+            var nom = new TextBlock { Text = k.Titulo(), TextTrimming = TextTrimming.CharacterEllipsis };
+            var de = new TextBlock { Text = Origen(k), ToolTip = Origen(k), FontSize = 12, Foreground = Gris(), TextTrimming = TextTrimming.CharacterEllipsis };
+            t.Children.Add(nom); t.Children.Add(de);
+            var vol = Deslizador(k.Titulo(), 130, k.Volumen, delegate(Config x, int v) { var y = x.De(id); if (y != null) y.Volumen = v; });
+            var ed = new Button { Content = abre ? Txt.T("Cerrar") : Txt.T("Editar"), MinWidth = 78, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            ed.Click += delegate { Keyboard.ClearFocus(); abierto = abre ? "" : id; Ver(); };
+            Action pinta = delegate { t.Opacity = vol.Opacity = si.IsChecked == true ? 1 : 0.45; }; pinta();
+            si.Checked += delegate { Cambia(id, delegate(Canal y) { y.Activo = true; }); pinta(); }; si.Unchecked += delegate { Cambia(id, delegate(Canal y) { y.Activo = false; }); pinta(); };
+            Grid.SetColumn(t, 1); Grid.SetColumn(vol, 2); Grid.SetColumn(ed, 3); g.Children.Add(si); g.Children.Add(t); g.Children.Add(vol); g.Children.Add(ed); s.Children.Add(g);
+
+            string rep = Repite(k); var aviso = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+            Action<bool> avisar = delegate(bool m) { aviso.Text = rep + (m ? " " + Txt.T("Como está en la mezcla, se pueden oír doble.") : ""); aviso.Foreground = m ? Brushes.White : Gris(); aviso.Visibility = rep != "" && (m || abre) ? Visibility.Visible : Visibility.Collapsed; };
+            avisar(k.Mezcla); s.Children.Add(aviso); raiz.Children.Add(caja);
+            if (!abre) return;
+
+            var det = new StackPanel { Margin = new Thickness(0, 8, 4, 0) }; s.Children.Add(det); donde = det;
+            var n = new TextBox { Text = k.Titulo(), Width = 250, MaxLength = 30 };
+            n.LostKeyboardFocus += delegate
+            {
+                string v = Nombres.Limpio(n.Text), antes = k.Titulo(); if (v == antes) { n.Text = v; return; }
+                k.Nombre = v; k.Nombre = v == "" && !k.EsFijo() ? antes : v; n.Text = nom.Text = k.Titulo(); v = k.Nombre;
+                Cambia(id, delegate(Canal y) { y.Nombre = v; });
+            };
+            n.KeyDown += delegate(object o, KeyEventArgs a) { if (a.Key == Key.Enter) Keyboard.ClearFocus(); };
+            Fila(Txt.T("Nombre"), Txt.T("Así se va a llamar su pista"), n);
+            var f = new Button { Content = new TextBlock { Text = Origen(k), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 }, Width = 250 };
+            f.Click += delegate
+            {
+                Fuentes(f, k, delegate(Canal q)
+                {
+                    bool mez = k.Mezcla && (k.EsFijo() || q.Mezcla || k.Tipo == q.Tipo && k.Fuente == q.Fuente);
+                    // The name follows the source unless the user wrote one.
+                    Cambia(id, delegate(Canal y) { if (!y.EsFijo() && y.Nombre == Corto(y.Origen != "" ? y.Origen : Txt.T("Escritorio"))) y.Nombre = q.Nombre; y.Tipo = q.Tipo; y.Fuente = q.Fuente; y.Origen = q.Origen; y.Mezcla = mez; }); Ver();
+                });
+            };
+            Fila(Txt.T("De dónde sale el sonido"), null, f);
+            Interruptor(Txt.T("Incluir en la mezcla"), Txt.T("Apagado, solo queda en su propia pista"), k.Mezcla, delegate(bool v) { k.Mezcla = v; Cambia(id, delegate(Canal y) { y.Mezcla = v; }); avisar(v); });
+            var q0 = new Button { Content = k.EsFijo() ? Txt.T("Restablecer este canal") : Txt.T("Quitar canal"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 2) };
+            q0.Click += delegate
+            {
+                Keyboard.ClearFocus(); Vaciar();
+                Poner(delegate(Config x) { int i = x.Canales.FindIndex(delegate(Canal y) { return y.Id == id; }); if (i < 0) return; if (k.EsFijo()) x.Canales[i] = new Canal { Id = id, Tipo = id }; else x.Canales.RemoveAt(i); });
+                if (!k.EsFijo()) abierto = ""; Ver();
+            };
+            det.Children.Add(q0); donde = raiz;
+        }
+
+        // Everything a channel can record: what OpenClips picks by itself, the whole desktop, programs and audio devices.
+        void Fuentes(Button b, Canal de, Action<Canal> f)
+        {
+            var m = Menu(b);
+            Action<string> grupo = delegate(string t) { m.Items.Add(new MenuItem { Header = t, IsEnabled = false, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) }); };
+            Action<string, Canal> op = delegate(string t, Canal k)
+            {
+                bool es = de != null && de.Tipo == k.Tipo && de.Fuente == k.Fuente;
+                if (!es && c.Canales.Exists(delegate(Canal y) { return (de == null || y.Id != de.Id) && y.Tipo == k.Tipo && y.Fuente == k.Fuente; })) return;
+                var i = new MenuItem { Header = t.Replace("_", "__"), IsChecked = es }; i.Click += delegate { if (!es) f(k); }; m.Items.Add(i);
+            };
+            string id = de != null ? de.Id : ""; var ent = Microfonos.Lista(1);
+            if (id == "juego" || id == "voz") op(Origen(new Canal { Id = id, Tipo = id }) + " (" + Txt.T("predeterminado") + ")", new Canal { Tipo = id });
+            if (id == "mic")
+            {
+                op(Txt.T("El micrófono que use Windows") + " (" + Txt.T("predeterminado") + ")", new Canal { Tipo = "mic" });
+                foreach (var k in ent) op(k.Value, new Canal { Tipo = "mic", Fuente = k.Key, Origen = k.Value });
+            }
+            op(Txt.T("Escritorio, todo lo que suena"), new Canal { Tipo = "escritorio", Nombre = Txt.T("Escritorio"), Mezcla = false });
+            var progs = ConSonido(id == "voz"); if (progs.Count > 0) grupo(Txt.T("Programas abiertos"));
+            foreach (var k in progs) op(k.Value, new Canal { Tipo = "programa", Fuente = k.Key, Origen = k.Value, Nombre = Corto(k.Value) });
+            string win = Microfonos.SalidaDeWindows(); var sal = Microfonos.Lista(0); if (sal.Count > 0) grupo(Txt.T("Salidas de sonido"));
+            // The Windows output carries the game and Discord too: out of the mix, like the desktop.
+            foreach (var k in sal) op(k.Value, new Canal { Tipo = "dispositivo", Fuente = k.Key, Origen = k.Value, Nombre = Corto(k.Value), Mezcla = k.Key != win });
+            if (id != "mic")
+            {
+                if (ent.Count > 0) grupo(Txt.T("Entradas de sonido"));
+                foreach (var k in ent) op(k.Value, new Canal { Tipo = "dispositivo", Fuente = k.Key, Origen = k.Value, Nombre = Corto(k.Value) });
+            }
+            m.IsOpen = true;
+        }
+        // "SteelSeries Sonar - Media (SteelSeries Sonar Virtual Audio Device)" -> without the parentheses.
+        static string Corto(string s)
+        {
+            int i = s.IndexOf(" ("); string n = Nombres.Limpio(i > 0 ? s.Substring(0, i) : s);
+            return n.Length > 30 ? n.Substring(0, 30).Trim() : n.Length > 0 ? n : "Audio";
+        }
+        // Programs with sound or with a window: process name -> readable name. Browsers and music players are welcome here.
+        SortedDictionary<string, string> ConSonido(bool conVoz)
+        {
+            var ids = new HashSet<uint>(Microfonos.ConSonido()); var r = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in System.Diagnostics.Process.GetProcesses())
+                using (p)
+                    try
+                    {
+                        if (p.MainWindowHandle == IntPtr.Zero && !ids.Contains((uint)p.Id)) continue;
+                        string f = Nativo.RutaDe((uint)p.Id), n = Path.GetFileNameWithoutExtension(f ?? "");
+                        if (n == "" || r.ContainsKey(n) || f.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (n.Equals("OpenClips", StringComparison.OrdinalIgnoreCase) || !conVoz && c.De("voz").Tipo == "voz" && c.ProgramasDeVoz.Exists(delegate(string x) { return x.Equals(n, StringComparison.OrdinalIgnoreCase); })) continue;
+                        string d = null; try { d = System.Diagnostics.FileVersionInfo.GetVersionInfo(f).FileDescription; } catch (Exception) { }
+                        r[n] = string.IsNullOrWhiteSpace(d) ? n : d.Trim();
+                    }
+                    catch (InvalidOperationException) { } // it closed meanwhile
+            return r;
         }
 
         void Agregar(string exe, string nombre)
@@ -230,7 +432,7 @@ namespace OpenClips
                 var g = new Grid { Margin = new Thickness(0, 8, 0, 0), ToolTip = !Consola.EsClave(j.Exe) ? j.Exe : Consola.Preajuste(j.Exe) == "" ? Txt.T("OpenCapture, sin preajuste") : Txt.T("Preajuste de OpenCapture: {0}", Consola.Preajuste(j.Exe)) };
                 g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var t = new TextBox { Text = j.Nombre, Opacity = j.Ignorar ? 0.45 : 1 };
-                t.LostFocus += delegate
+                t.LostKeyboardFocus += delegate
                 {
                     string n = Nombres.Limpio(t.Text); if (n.Length == 0) n = j.Nombre; t.Text = n;
                     if (n != j.Nombre) { j.Nombre = n; Poner(delegate(Config x) { var y = x.Buscar(j.Exe); if (y != null) y.Nombre = n; }); }
@@ -254,19 +456,19 @@ namespace OpenClips
         }
         static Brush Gris() { return new SolidColorBrush(Color.FromRgb(140, 140, 140)); }
         static string Corta(string s) { return s.Length > 44 ? s.Substring(0, 12) + "..." + s.Substring(s.Length - 29) : s; }
-        void Titulo(string s) { raiz.Children.Add(new TextBlock { Text = s, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 28, 0, 4) }); }
+        void Titulo(string s) { raiz.Children.Add(new TextBlock { Text = s, FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) }); }
 
         TextBlock Fila(string t, string d, FrameworkElement e)
         {
             TextBlock det = null;
             var g = new Grid { MinHeight = 52 };
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 7, 16, 7) };
             s.Children.Add(new TextBlock { Text = t, TextWrapping = TextWrapping.Wrap });
             if (d != null) s.Children.Add(det = new TextBlock { Text = d, FontSize = 12, Foreground = Gris(), TextWrapping = TextWrapping.Wrap });
             e.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(e, 1);
             g.Children.Add(s); g.Children.Add(e);
-            raiz.Children.Add(new Border { Child = g, BorderBrush = new SolidColorBrush(Color.FromRgb(28, 28, 28)), BorderThickness = new Thickness(0, 0, 0, 1) });
+            (donde ?? raiz).Children.Add(new Border { Child = g, BorderBrush = new SolidColorBrush(Color.FromRgb(28, 28, 28)), BorderThickness = new Thickness(0, 0, 0, 1) });
             return det;
         }
         void Segmentos(string t, string d, object valor, object[] op, Action<Config, object> f, Action<object> oir = null)
@@ -283,20 +485,19 @@ namespace OpenClips
             }
             Fila(t, d, new Border { Child = p, Style = (Style)w.FindResource("Marco") });
         }
-        void Volumen(string t, string d, int valor, Action<Config, int> f)
+        // Volume slider; clicking the number returns it to 100 %.
+        StackPanel Deslizador(string t, double ancho, int valor, Action<Config, int> f)
         {
-            var s = new Slider { Minimum = 0, Maximum = 400, Value = valor, Width = 230, TickFrequency = 5, IsSnapToTickEnabled = true, SmallChange = 5, LargeChange = 25, VerticalAlignment = VerticalAlignment.Center };
-            System.Windows.Automation.AutomationProperties.SetName(s, t);
-            var n = new TextBlock { Text = valor + "%", Width = 48, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            var s = new Slider { Minimum = 0, Maximum = 400, Value = valor, Width = ancho, TickFrequency = 5, IsSnapToTickEnabled = true, SmallChange = 5, LargeChange = 25, VerticalAlignment = VerticalAlignment.Center, ToolTip = Txt.T("Volumen") };
+            System.Windows.Automation.AutomationProperties.SetName(s, Txt.T("Volumen") + " " + t);
+            var n = new Button { Content = valor + "%", Width = 72, Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(0), ToolTip = Txt.T("Dejarlo como estaba (100 %)"), VerticalAlignment = VerticalAlignment.Center };
             var espera = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             Action guardar = delegate { espera.Stop(); int v = (int)s.Value; Poner(delegate(Config x) { f(x, v); }); };
             espera.Tick += delegate { guardar(); };
-            s.ValueChanged += delegate { n.Text = (int)s.Value + "%"; espera.Stop(); espera.Start(); };
-            w.Closing += delegate { if (espera.IsEnabled) guardar(); };
-            var normal = new Button { Content = Txt.T("Original"), ToolTip = Txt.T("Dejarlo como estaba (100 %)"), Padding = new Thickness(0), Margin = new Thickness(10, 0, 0, 0) };
-            normal.Click += delegate { s.Value = 100; };
-            var p = new StackPanel { Orientation = Orientation.Horizontal }; p.Children.Add(s); p.Children.Add(n); p.Children.Add(normal);
-            Fila(t, d, p);
+            s.ValueChanged += delegate { n.Content = (int)s.Value + "%"; espera.Stop(); espera.Start(); };
+            vaciar += delegate { if (espera.IsEnabled) guardar(); };
+            n.Click += delegate { s.Value = 100; };
+            var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; p.Children.Add(s); p.Children.Add(n); return p;
         }
         void Interruptor(string t, bool v, Action<bool> f) { Interruptor(t, null, v, f); }
         void Interruptor(string t, string d, bool v, Action<bool> f)

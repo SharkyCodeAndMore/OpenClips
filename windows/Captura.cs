@@ -42,10 +42,27 @@ namespace OpenClips
             if (l.Count == 0) foreach (string s in motivos) Registro.Log("No disponible " + s);
             return disponibles = l.ToArray();
         }
+        // The above in H.264 and those that can also do HEVC ("nvidia hevc"), for the list in the settings. The processor can always do both.
+        static System.Collections.Generic.List<string> codecs;
+        static readonly object revisando = new object();
+        public static System.Collections.Generic.List<string> Codecs() { lock (revisando) return Codecs0(); }
+        static System.Collections.Generic.List<string> Codecs0()
+        {
+            if (codecs != null) return codecs;
+            var l = new System.Collections.Generic.List<string> { "cpu h264", "cpu hevc" }; var ps = new System.Collections.Generic.Dictionary<string, Process>();
+            foreach (string g in Disponibles())
+            {
+                l.Add(g + " h264");
+                try { ps[g] = Process.Start(Ffmpeg.Info("-v quiet -f lavfi -i color=s=640x360:r=30:d=0.2 -pix_fmt nv12 -c:v hevc_" + Sufijo(g) + " -f null -")); } catch (Exception e) { Registro.Log("HEVC " + g + ": " + e.Message); }
+            }
+            foreach (var x in ps) using (x.Value) if (!x.Value.WaitForExit(8000)) x.Value.Kill(); else if (x.Value.ExitCode == 0) l.Add(x.Key + " hevc");
+            return codecs = l;
+        }
         static string Sufijo(string g) { return g == "nvidia" ? "nvenc" : g == "intel" ? "qsv" : "amf"; }
 
         public static string Elegida(Config c)
         {
+            if (c.Grafica == "cpu") return "cpu";
             var d = Disponibles();
             string q = c.Grafica == "auto" ? c.GraficaMedida : c.Grafica;
             if (Array.IndexOf(d, q) >= 0) return q;

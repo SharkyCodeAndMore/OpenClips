@@ -3,7 +3,8 @@
 Save your best plays on Windows without setting up a recording. Open your game, something great happens, press a key, and the clip of what just happened is already in that game's folder.
 
 - **Automatic:** recognizes games from Steam, Epic, Xbox, Riot and others, in fullscreen or borderless window. You can also add them by hand.
-- **Separate audio:** your voice, the game and Discord each get their own track for editing, plus everything mixed together for sharing. Each one has its own volume.
+- **Separate audio:** your voice, the game and Discord each get their own track for editing, plus everything mixed together for sharing. You can rename them, change their volume and choose where each sound comes from.
+- **Extra channels:** add up to four more, from a program, an audio device (such as SteelSeries Sonar channels) or the whole desktop.
 - **Your way:** from 15 s to 2 min, in 1080p, 2K or the game's resolution, at 30, 60 or 120 fps, in H.264 or HEVC.
 - **One-button updates:** when a new version comes out, it tells you, downloads it and reopens. Never in the middle of a game.
 - **In your language:** English, Spanish and French.
@@ -11,13 +12,14 @@ Save your best plays on Windows without setting up a recording. Open your game, 
 
 ## Download
 
-1. Get `OpenClips.zip` from [Releases](https://github.com/SharkyCodeAndMore/OpenClips/releases).
-2. Extract everything into a folder of your own, such as Documents. Don't use Program Files: OpenClips can't save its settings there.
-3. Open `OpenClips.exe`. The first time it shows the settings; after that it stays next to the clock.
+1. Get `OpenClips-Setup.exe` from [Releases](https://github.com/SharkyCodeAndMore/OpenClips/releases) and open it. It doesn't need administrator permission.
+2. The first time, OpenClips shows its settings; after that it stays next to the clock.
 
-Windows may warn you that it doesn't recognize the app, because it isn't digitally signed. To open it: **More info > Run anyway**.
+Prefer not to install? Get `OpenClips.zip`, extract everything into a folder of your own, such as Documents, and open `OpenClips.exe`. Don't use Program Files: OpenClips can't save its settings there.
 
-Requires 64-bit Windows 11. This is a test version: it has been used with NVIDIA and Intel; AMD hasn't been tested.
+Windows may warn you that it doesn't recognize the app, because it isn't digitally signed (certificates cost money and this is a free project). To open it: **More info > Run anyway**. The source code is all here if you want to check it.
+
+Requires 64-bit Windows 11. This is a test version: it has been used with NVIDIA and Intel; AMD and SteelSeries Sonar are still being tested. It hasn't been tried with games that use strict anti-cheat, such as Valorant. OpenClips doesn't read or modify game memory, but no one can guarantee how each anti-cheat will react.
 
 ## How to use it
 
@@ -39,12 +41,12 @@ You can change all of them in Settings (double-click the icon). By default, clip
 
 ## Build
 
-It uses the .NET Framework 4.8 compiler that comes with Windows (C# 5). It needs FFmpeg 8.1 or later (`winget install Gyan.FFmpeg`).
+It uses the .NET Framework 4.8 compiler that comes with Windows (C# 5). It needs FFmpeg 8.1 or later (`winget install Gyan.FFmpeg`) and, for the installer, Inno Setup 6.7 or later (`winget install JRSoftware.InnoSetup`).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File construir.ps1    # build only, into dist
 powershell -ExecutionPolicy Bypass -File instalar.ps1     # build, install and start with Windows
-powershell -ExecutionPolicy Bypass -File empaquetar.ps1   # create dist\OpenClips.zip
+powershell -ExecutionPolicy Bypass -File empaquetar.ps1   # create the installer and the ZIP in dist
 ```
 
 Names in the code are in Spanish; comments are in English.
@@ -60,4 +62,4 @@ Names in the code are in Spanish; comments are in English.
 
 ## License
 
-OpenClips uses the [MIT](LICENSE) license. The ZIP includes [FFmpeg](https://ffmpeg.org), a separate program under GPL v3; its license and the link to its source code are in the `licencias` folder.
+OpenClips uses the [MIT](LICENSE) license. The installer and the ZIP include [FFmpeg](https://ffmpeg.org), a separate program under GPL v3; its license and the link to its source code are in the `licencias` folder.

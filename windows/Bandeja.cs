@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -18,24 +19,20 @@ namespace OpenClips
         readonly Latido latido = new Latido();
         readonly Detector detector = new Detector();
         readonly Captura cap = new Captura();
-        readonly FuenteAudio mic, juego, voz;
         readonly Timer seg = new Timer { Interval = 1000 }, rapido = new Timer { Interval = 35 };
         readonly Nativo.WinEventProc gancho;
         Nueva nueva; AvisoNueva cuadro; bool avisarNueva, pedida, bajando, descargada, buscando; DateTime revisar = DateTime.UtcNow.AddSeconds(8);
         public bool Reemplazar; // on exit, switch to the downloaded version
         Hallazgo actual; bool pausada, silencio, guardando, midiendo, cerrando, pendiente; uint pidJuego; int sinVentana, vuelve; Nativo.RECT tam, medida;
         int ultClip, ultMic, ultGrabar; bool abajoClip, abajoMic, abajoGrabar;
-        EventWaitHandle pedirClip; RegisteredWaitHandle esperaClip; int sinSenal, sinAudio;
+        EventWaitHandle pedirClip, pedirCerrar; RegisteredWaitHandle esperaClip, esperaCerrar; int sinSenal, sinAudio;
         Grabacion grab; // continuous recording in progress or closing
         Tecla tClip, tMic, tGrabar;
 
         public Bandeja(bool actualizado, bool fallo)
         {
             var h = aviso.Handle; // creates the window on this thread
-            mic = new FuenteAudio("microfono", null, delegate { return c.Microfono; });
-            juego = new FuenteAudio("juego", delegate { return actual != null && actual.Escritorio ? PidExcluido() : pidJuego; }, null) { Linea = delegate { var a = actual; return a != null ? a.Linea : null; } };
-            voz = new FuenteAudio("voz", delegate { return Nativo.Raiz(c.ProgramasDeVoz); }, null);
-            cap.AlEmpezar = delegate(double t0, double atraso, bool cero) { foreach (var f in new[] { mic, juego, voz }) f.Pista.Continuar(t0, atraso, cero); };
+            cap.AlEmpezar = delegate(double t0, double atraso, bool cero) { reloj.Continuar(t0, atraso, cero); foreach (var f in Todas()) f.Pista.Continuar(t0, atraso, cero); };
             var m = new ContextMenuStrip { ShowImageMargin = false, Renderer = new Oscuro(), BackColor = Color.FromArgb(16, 16, 16), ForeColor = Color.White };
             m.Opening += delegate { Menu(m); };
             ico.ContextMenuStrip = m; ico.Visible = true;
@@ -58,6 +55,12 @@ namespace OpenClips
             // "OpenClips.exe --guardar" wakes this event.
             pedirClip = new EventWaitHandle(false, EventResetMode.AutoReset, Actualizador.Prefijo + "Guardar");
             esperaClip = ThreadPool.RegisterWaitForSingleObject(pedirClip, delegate { try { aviso.BeginInvoke((Action)delegate { Pulsada(1); }); } catch (InvalidOperationException) { } }, null, -1, false);
+            // "--cerrar", from the installer.
+            pedirCerrar = new EventWaitHandle(false, EventResetMode.AutoReset, Actualizador.Prefijo + "Cerrar");
+            esperaCerrar = ThreadPool.RegisterWaitForSingleObject(pedirCerrar, delegate { try { aviso.BeginInvoke((Action)delegate { Salir(false); }); } catch (InvalidOperationException) { } }, null, -1, true);
+#if !PRUEBA
+            Actualizador.Anotar();
+#endif
             Consola.Presentarse(); FuenteAudio.Calentar();
             Registro.Log("OpenClips listo, version " + Actualizador.Numero);
             if (Actualizador.Estado != "pedida") Actualizador.Estado = "";
@@ -163,7 +166,7 @@ namespace OpenClips
                 avisarNueva = false; if (cuadro != null) cuadro.Close();
                 cuadro = new AvisoNueva(nueva.Version, Actualizar); cuadro.FormClosed += delegate { cuadro = null; }; cuadro.Show();
             }
-            if (descargada) { Reemplazar = true; Terminar(); teclas.DestroyHandle(); esperaClip.Unregister(null); pedirClip.Dispose(); // releases the keys for the new version
+            if (descargada) { Reemplazar = true; Terminar(); teclas.DestroyHandle(); esperaClip.Unregister(null); pedirClip.Dispose(); esperaCerrar.Unregister(null); pedirCerrar.Dispose(); // releases the keys for the new version
                 ico.Visible = false; Registro.Log("Cambio a la version " + nueva.Version); ExitThread(); return; }
             if (pedida && nueva != null && !bajando)
             {
@@ -189,7 +192,62 @@ namespace OpenClips
             Decir(Txt.T("No se pudo actualizar"), Txt.T("Sigues con la versión que ya tenías"), 6000);
         }
 
-        void Pausar() { mic.Pista.Pausar(); juego.Pista.Pausar(); voz.Pista.Pausar(); }
+        void Pausar() { reloj.Pausar(); foreach (var f in Todas()) f.Pista.Pausar(); }
+
+        // ---- Audio channels ----
+        class Abierto { public Canal Canal; public FuenteAudio Fuente; }
+        readonly List<Abierto> abiertos = new List<Abierto>(); // also read from the capture thread
+        readonly PistaAudio reloj = new PistaAudio();          // no sound: remembers the clock for channels opened halfway
+        List<FuenteAudio> Todas() { lock (abiertos) return abiertos.ConvertAll(delegate(Abierto x) { return x.Fuente; }); }
+        FuenteAudio Fuente(string id) { lock (abiertos) { var x = abiertos.Find(delegate(Abierto y) { return y.Canal.Id == id; }); return x != null ? x.Fuente : null; } }
+
+        FuenteAudio Abrir(Canal k)
+        {
+            string n = k.Id == "mic" ? "microfono" : k.EsFijo() ? k.Id : "extra " + k.Nombre; FuenteAudio f;
+            if (k.Tipo == "mic") f = new FuenteAudio(n, null, delegate { return k.Fuente; });
+            else if (k.Tipo == "juego") f = new FuenteAudio(n, delegate { return actual != null && actual.Escritorio ? PidExcluido() : pidJuego; }, null)
+                { Excluir = actual.Escritorio, Linea = delegate { var a = actual; return a != null ? a.Linea : null; } };
+            else if (k.Tipo == "voz") f = new FuenteAudio(n, delegate { return Nativo.Raiz(c.ProgramasDeVoz); }, null);
+            else if (k.Tipo == "dispositivo") f = new FuenteAudio(n, null, null) { Aparato = delegate { return Microfonos.Conectado(k.Fuente, k.Origen); } };
+            else if (k.Tipo == "programa") { var p = new List<string> { k.Fuente }; f = new FuenteAudio(n, delegate { return Nativo.Raiz(p); }, null); }
+            else { uint yo = (uint)Process.GetCurrentProcess().Id; f = new FuenteAudio(n, delegate { return yo; }, null) { Excluir = true }; } // everything except the app's own sounds
+            f.Silencio = k.Id == "mic" && silencio;
+            return f;
+        }
+
+        // Leaves open exactly the channels in the settings. During a recording it waits: its tracks can't change halfway.
+        void Canales(bool ya = false)
+        {
+            if (actual == null || grab != null || guardando && !ya) return; // nor while a clip is being saved from them
+            foreach (var x in abiertos.ToArray())
+            {
+                var k = c.De(x.Canal.Id); if (k != null && k.Activo && k.Tipo == x.Canal.Tipo && k.Fuente == x.Canal.Fuente) continue;
+                lock (abiertos) abiertos.Remove(x); x.Fuente.Parar();
+            }
+            foreach (var k in c.Canales)
+            {
+                if (!k.Activo || Fuente(k.Id) != null) continue;
+                var x = new Abierto { Canal = k, Fuente = Abrir(k) };
+                lock (abiertos) { abiertos.Add(x); x.Fuente.Pista.Como(reloj); }
+                x.Fuente.Iniciar(c.Segundos + 20);
+            }
+        }
+        void CerrarCanales() { var l = Todas(); lock (abiertos) abiertos.Clear(); foreach (var f in l) f.Parar(); }
+
+        // What goes into the clip, with the current names and volumes.
+        List<Entrada> Entradas()
+        {
+            var l = new List<Entrada>(); var j = c.De("juego");
+            // Without a game, the game track already has everything that plays: adding another one to the mix would double it.
+            bool todo = actual != null && actual.Escritorio && j.Activo && j.Mezcla && j.Tipo == "juego";
+            foreach (var k in c.Canales)
+            {
+                var f = Fuente(k.Id); if (f == null) continue;
+                bool repetido = todo && !k.EsFijo() && !(k.Tipo == "dispositivo" && !Microfonos.EsSalida(k.Fuente));
+                l.Add(new Entrada { Nombre = k.Titulo(), Audio = f.Pista, Volumen = k.Volumen, Mezcla = k.Mezcla && !repetido });
+            }
+            return l;
+        }
 
         // When returning to the game, it doesn't wait for the next second.
         void Reanudar()
@@ -208,7 +266,7 @@ namespace OpenClips
         }
 
         // On the desktop, all sound is recorded except Discord, which has its own track.
-        uint PidExcluido() { uint d = Nativo.Raiz(c.ProgramasDeVoz); return d != 0 ? d : (uint)Process.GetCurrentProcess().Id; }
+        uint PidExcluido() { var v = c.De("voz"); uint d = Nativo.Raiz(v.Tipo == "programa" ? new List<string> { v.Fuente } : c.ProgramasDeVoz); return d != 0 ? d : (uint)Process.GetCurrentProcess().Id; }
 
         void Recargar()
         {
@@ -218,17 +276,11 @@ namespace OpenClips
             if (actual == null) return;
             var j = actual.Escritorio ? null : c.Buscar(actual.Exe);
             if (j != null) { if (j.Ignorar) { Terminar(); return; } actual.Nombre = j.Nombre; }
-            if (v.Segundos == c.Segundos)
-            {
-                double s = c.Segundos + 20;
-                Cambiar(mic, v.GrabarMic, c.GrabarMic, s); Cambiar(juego, v.GrabarJuego, c.GrabarJuego, s); Cambiar(voz, v.GrabarVoz, c.GrabarVoz, s);
-            }
+            if (v.Segundos == c.Segundos) Canales();
             if (grab != null) { if (v.Segundos != c.Segundos || v.FirmaVideo() != c.FirmaVideo()) pendiente = true; } // applied when the recording ends
             else if (v.Segundos != c.Segundos) { var a = actual; Terminar(); Empezar(a); }
             else if (v.FirmaVideo() != c.FirmaVideo()) { cap.Bufer.Vaciar(); if (!pausada) cap.Iniciar(actual.Ventana, c, true); }
         }
-
-        static void Cambiar(FuenteAudio f, bool antes, bool ahora, double s) { if (ahora && !antes) f.Iniciar(s); else if (antes && !ahora) f.Parar(); }
 
         void Intentar(bool tic)
         {
@@ -256,7 +308,7 @@ namespace OpenClips
         // If the game's sound doesn't open, it is almost always a pending antivirus permission.
         void RevisarAudio()
         {
-            if (actual == null || pausada || !c.GrabarJuego || juego.Estado == "ok") { sinAudio = 0; return; }
+            var j = Fuente("juego"); if (actual == null || pausada || j == null || c.De("juego").Tipo != "juego" || j.Estado == "ok") { sinAudio = 0; return; }
             if (++sinAudio != 8) return;
             Registro.Log("El audio del juego no abre");
             Decir(Txt.T("Tus clips van a salir sin el sonido del juego"), Txt.T("Revisa si tu antivirus está pidiendo permiso para OpenClips"), 8000);
@@ -294,12 +346,10 @@ namespace OpenClips
         {
             actual = h; pidJuego = h.Pid; pausada = false; sinSenal = 0;
             Registro.Log(h.Escritorio ? "Grabando el escritorio" : "Juego: " + h.Nombre + " (" + h.Exe + ", proceso " + h.Pid + ")");
-            cap.SoloMonitor = juego.Excluir = h.Escritorio; cap.SoloVentana = h.Consola;
+            cap.SoloMonitor = h.Escritorio; cap.SoloVentana = h.Consola;
             if (h.Escritorio) latido.Encender(); else latido.Apagar();
             cap.Iniciar(h.Ventana, c, true);
-            double s = c.Segundos + 20;
-            mic.Silencio = silencio;
-            if (c.GrabarMic) mic.Iniciar(s); if (c.GrabarJuego) juego.Iniciar(s); if (c.GrabarVoz) voz.Iniciar(s);
+            CerrarCanales(); Canales(true);
             rapido.Start(); Pintar();
             if (!h.Escritorio) Decir(Txt.T("Grabando {0}", h.Nombre), Txt.T(silencio ? "Presiona {0} para guardar un clip. Tu micrófono está silenciado" : "Presiona {0} para guardar un clip", c.TeclaClip), 3000);
         }
@@ -314,28 +364,28 @@ namespace OpenClips
             if (!guardando) Soltar();
             Pintar();
         }
-        void Soltar() { cap.Bufer.Vaciar(); mic.Parar(); juego.Parar(); voz.Parar(); GC.Collect(); }
+        void Soltar() { cap.Bufer.Vaciar(); CerrarCanales(); GC.Collect(); }
 
         void GuardarClip()
         {
             if (guardando || midiendo) return;
             if (actual == null) { Decir(Txt.T("No hay ningún juego abierto"), Txt.T("Si quieres clips sin jugar, actívalo en Ajustes"), 2500); return; }
             guardando = true; Pintar(); Registro.Log("Guardando clip" + (pausada ? " (minimizado)" : ""));
-            var cfg = c; string nombre = actual.Nombre;
+            var cfg = c; string nombre = actual.Nombre; var pistas = Entradas();
             // Immediate response: writing the file takes time, but the moment is already captured.
             Decir(Txt.T("Guardando clip..."), nombre, 15000);
             if (c.Sonido) Aviso.Sonar(c.Tono);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string f = null, err = null;
-                try { Thread.Sleep(350); f = Clip.Guardar(cap.Bufer, mic.Pista, juego.Pista, voz.Pista, nombre, cfg); if (f == null) err = Txt.T("Apenas empezó a grabar. Espera unos segundos"); }
+                try { Thread.Sleep(350); f = Clip.Guardar(cap.Bufer, pistas, nombre, cfg); if (f == null) err = Txt.T("Apenas empezó a grabar. Espera unos segundos"); }
                 catch (Exception e) { err = e.Message; Registro.Log("Guardar: " + e); }
                 aviso.BeginInvoke((Action)delegate
                 {
                     guardando = false; Pintar();
                     if (cfg.Sonido && err != null) Aviso.Sonar("error");
                     if (err == null) Decir(Txt.T("Clip guardado"), nombre, 2200); else Decir(Txt.T("No se pudo guardar el clip"), err.Length > 90 ? err.Substring(0, 90) : err, 5000);
-                    if (actual == null) Soltar();
+                    if (actual == null) Soltar(); else Canales();
                 });
             });
         }
@@ -347,7 +397,7 @@ namespace OpenClips
             if (midiendo) return;
             if (actual == null) { Decir(Txt.T("No hay ningún juego abierto"), Txt.T("Si quieres grabar sin jugar, actívalo en Ajustes"), 2500); return; }
             string nombre = actual.Nombre; cerrando = false; Registro.Log("Empieza grabacion continua");
-            var g = grab = new Grabacion(cap.Bufer, mic.Pista, juego.Pista, voz.Pista, nombre, c);
+            var g = grab = new Grabacion(cap.Bufer, Entradas(), nombre, c);
             bool sonido = c.Sonido; string tono = c.Tono;
             g.AlTerminar = delegate
             {
@@ -355,7 +405,7 @@ namespace OpenClips
                 {
                     aviso.BeginInvoke((Action)delegate
                     {
-                        grab = null; cerrando = false; Pintar();
+                        grab = null; cerrando = false; Pintar(); Canales();
                         if (pendiente && actual != null && !guardando) { var x = actual; Terminar(); Empezar(x); } pendiente = false;
                         if (g.Error != null) { if (sonido) Aviso.Sonar("error"); Decir(g.Partes > 0 ? Txt.T("La grabación se detuvo") : Txt.T("No se pudo grabar"), g.Error.Length > 90 ? g.Error.Substring(0, 90) : g.Error, 6000); }
                         else if (g.Partes == 0) Decir(Txt.T("No se pudo grabar"), Txt.T("Apenas empezó a grabar. Espera unos segundos"), 5000);
@@ -371,7 +421,7 @@ namespace OpenClips
 
         void Silenciar()
         {
-            silencio = !silencio; mic.Silencio = silencio; Pintar();
+            silencio = !silencio; var f = Fuente("mic"); if (f != null) f.Silencio = silencio; Pintar();
             Registro.Log("Microfono " + (silencio ? "silenciado" : "activo"));
             Decir(silencio ? Txt.T("Micrófono silenciado") : Txt.T("Micrófono encendido"), silencio ? Txt.T("Tu voz no se va a grabar") : Txt.T("Tu voz ya se está grabando"), 2000);
         }
@@ -399,7 +449,7 @@ namespace OpenClips
             });
         }
         void Di(string t, string d) { aviso.BeginInvoke((Action)delegate { aviso.Mostrar(t, d, actual != null ? actual.Ventana : IntPtr.Zero, 11000); }); }
-        public static string Nom(string g) { return g == "nvidia" ? "NVIDIA" : g == "intel" ? "Intel" : g == "amd" ? "AMD" : g; }
+        public static string Nom(string g) { return g == "nvidia" ? "NVIDIA" : g == "intel" ? "Intel" : g == "amd" ? "AMD" : g == "cpu" ? Txt.T("Procesador") : g; }
 
         void Menu(ContextMenuStrip m)
         {
@@ -425,8 +475,10 @@ namespace OpenClips
             Item(m, Consola.Instalada != null ? Txt.T("Abrir OpenCapture") : Txt.T("¿Juegas en consola? Usa OpenCapture"), Consola.Abrir, true);
             Item(m, Txt.T("Ajustes"), AbrirAjustes, true);
             m.Items.Add(new ToolStripSeparator());
-            Item(m, Txt.T("Salir"), delegate { var g = grab; Terminar(); ico.Visible = false; if (g != null) g.Esperar(60000); Actualizador.CerrarOtros(); Registro.Log("Salir"); ExitThread(); }, true);
+            Item(m, Txt.T("Salir"), delegate { Salir(true); }, true);
         }
+        // "todo": also the settings window. Whoever asks with "--cerrar" closes it by itself, and must not be closed.
+        void Salir(bool todo) { seg.Stop(); var g = grab; Terminar(); ico.Visible = false; if (g != null) g.Esperar(60000); if (todo) Actualizador.CerrarOtros(); Registro.Log("Salir"); ExitThread(); }
         static void Item(ContextMenuStrip m, string s, Action a, bool si)
         {
             var p = s.Split('\t');
@@ -480,6 +532,7 @@ namespace OpenClips
         static int Main(string[] a)
         {
             if (a.Length == 1 && a[0] == "--probar") return 0; // the previous version checks that this one opens
+            if (a.Length > 0 && a[0] == "--cerrar") return Actualizador.Cerrar(a.Length > 1 ? a[1] : Application.ExecutablePath);
             if (a.Length > 0 && a[0] == "--guardar") // asks the copy already open for the clip; if there is none, does nothing
             {
                 EventWaitHandle g;

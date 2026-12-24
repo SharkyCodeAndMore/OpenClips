@@ -71,17 +71,35 @@ namespace OpenClips
         [PreserveSig] int GetValue(ref PROPERTYKEY k, out PROPVARIANT v);
     }
 
+    [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioSessionManager2
+    {
+        [PreserveSig] int A(); [PreserveSig] int B();
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator e);
+    }
+    [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioSessionEnumerator { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }
+    [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioSessionControl2
+    {
+        [PreserveSig] int GetState(out int s); [PreserveSig] int B(); [PreserveSig] int C(); [PreserveSig] int D(); [PreserveSig] int E(); [PreserveSig] int F(); [PreserveSig] int G(); [PreserveSig] int H(); [PreserveSig] int I();
+        [PreserveSig] int J(); [PreserveSig] int K();
+        [PreserveSig] int GetProcessId(out uint p);
+    }
+
     public static class Microfonos
     {
         static IMMDeviceEnumerator Enum() { return (IMMDeviceEnumerator)new MMDeviceEnumerator(); }
 
-        public static List<KeyValuePair<string, string>> Lista()
+        public static List<KeyValuePair<string, string>> Lista() { return Lista(1); }
+        // 0 = outputs (speakers, virtual channels), 1 = inputs.
+        public static List<KeyValuePair<string, string>> Lista(int flujo)
         {
             var r = new List<KeyValuePair<string, string>>();
             try
             {
                 IMMDeviceCollection c; uint n;
-                Enum().EnumAudioEndpoints(1, 1, out c); c.GetCount(out n);
+                Enum().EnumAudioEndpoints(flujo, 1, out c); c.GetCount(out n);
                 for (uint i = 0; i < n; i++)
                 {
                     IMMDevice d; string id; IPropertyStore s; PROPVARIANT v;
@@ -102,6 +120,38 @@ namespace OpenClips
             n = System.Text.RegularExpressions.Regex.Replace(n ?? "", @"\s*\([0-9a-fA-F]{4}:[0-9a-fA-F]{4}\)\s*$", "").Trim();
             if (n.Length > 0) foreach (var k in Lista()) if (string.Equals(k.Value.Trim(), n, StringComparison.OrdinalIgnoreCase)) return k.Key;
             return "";
+        }
+
+        public static string Nombre(string id) { foreach (var k in Lista(EsSalida(id) ? 0 : 1)) if (k.Key == id) return k.Value; return null; }
+        public static bool EsSalida(string id) { return id != null && id.StartsWith("{0.0.0.", StringComparison.Ordinal); }
+        public static string SalidaDeWindows()
+        {
+            try { IMMDevice d; string id; if (Enum().GetDefaultAudioEndpoint(0, 0, out d) == 0 && d.GetId(out id) == 0) return id; } catch (Exception) { }
+            return "";
+        }
+        // The device by its id or, if Windows gave it a new one, by its name. "" if it isn't connected.
+        public static string Conectado(string id, string nombre)
+        {
+            if (Solo(id) != null) return id;
+            foreach (var k in Lista(EsSalida(id) ? 0 : 1)) if (k.Value == nombre) return k.Key;
+            return "";
+        }
+
+        // Processes that have an audio session open on some output.
+        public static List<uint> ConSonido()
+        {
+            var r = new List<uint>();
+            foreach (var k in Lista(0))
+                try
+                {
+                    IMMDevice d; if (Enum().GetDevice(k.Key, out d) != 0) continue;
+                    var iid = typeof(IAudioSessionManager2).GUID; object o; if (d.Activate(ref iid, 23, IntPtr.Zero, out o) != 0) continue;
+                    IAudioSessionEnumerator e; int n; if (((IAudioSessionManager2)o).GetSessionEnumerator(out e) != 0) continue;
+                    e.GetCount(out n);
+                    for (int i = 0; i < n; i++) { object s; uint p; if (e.GetSession(i, out s) == 0 && ((IAudioSessionControl2)s).GetProcessId(out p) == 0 && p != 0 && !r.Contains(p)) r.Add(p); }
+                }
+                catch (Exception x) { Registro.Log("Programas con sonido: " + x.Message); }
+            return r;
         }
 
         // Exactly that input: if missing, null. Never another one, because it would be the microphone.
@@ -136,6 +186,7 @@ namespace OpenClips
         readonly string nombre;
         readonly Func<uint> pid;      // process to listen to
         readonly Func<string> mic;    // or microphone to use
+        public Func<string> Aparato;  // device to capture, input or output; "" if it isn't connected
         public Func<string> Linea;    // name of the capture card that carries this sound, if any; if it fails, the process is captured instead
         string lineaMala;             // the one that couldn't be opened
         volatile bool vivo;
@@ -229,6 +280,11 @@ namespace OpenClips
                 catch (Exception e) { entrada = ""; lineaMala = linea; Avisar("no se pudo abrir " + linea + " (" + e.Message + "); se graba el sonido de OpenCapture"); }
             }
             if (entrada != "") { }
+            else if (Aparato != null)
+            {
+                id = Aparato(); if (id == "") throw new Exception("no esta conectado");
+                cli = DeEntrada(Microfonos.Solo(id)); flags = DeEntradaFlags | (Microfonos.EsSalida(id) ? 0x00020000u : 0);
+            }
             else if (pid != null)
             {
                 p = pid(); if (p == 0) return;
@@ -283,13 +339,14 @@ namespace OpenClips
                         if (Environment.TickCount - rev > 3000)
                         {
                             rev = Environment.TickCount;
-                            if ((pid == null || entrada != "") && rev - ult > 5000) throw new Exception("dejo de mandar audio; se vuelve a abrir");
+                            if ((pid == null || entrada != "") && !Microfonos.EsSalida(id) && rev - ult > 5000) throw new Exception("dejo de mandar audio; se vuelve a abrir");
                             dif = Nativo.QpcASegundos();
                             string ahora = Linea != null ? Linea() ?? "" : "";
                             if (ahora != linea) return;
                             if (entrada != "") continue;
                             if (linea != "" && linea != lineaMala && Microfonos.PorNombre(linea) != "") return; // the capture card has appeared
-                            if (pid != null) { if (pid() != p) return; }
+                            if (Aparato != null) { if (Aparato() != id) return; }
+                            else if (pid != null) { if (pid() != p) return; }
                             else { string otro; if (Microfonos.Abrir(mic(), out otro) != null && otro != id) return; }
                         }
                     }

@@ -14,7 +14,7 @@ namespace OpenClips
     public class Grabacion
     {
         readonly BuferVideo video; readonly Config c; readonly string nombre; readonly double cuadro;
-        readonly List<string> pistas = new List<string>(); readonly List<PistaAudio> audios = new List<PistaAudio>(); readonly List<int> vol = new List<int>();
+        readonly List<Entrada> audios;
         readonly object candado = new object();
         readonly List<Thread> cierres = new List<Thread>();
         readonly Thread hilo; volatile bool parar; bool cerrada;
@@ -23,10 +23,10 @@ namespace OpenClips
         public Action AlTerminar;
         public double Segundos { get { return segundos; } }
 
-        public Grabacion(BuferVideo v, PistaAudio mic, PistaAudio juego, PistaAudio voz, string nombre, Config c)
+        public Grabacion(BuferVideo v, List<Entrada> entradas, string nombre, Config c)
         {
             video = v; this.c = c; this.nombre = nombre; cuadro = 1.0 / c.Fps;
-            Clip.Fuentes(c, mic, juego, voz, pistas, audios, vol);
+            audios = Clip.Usadas(c, entradas);
             ultimo = v.UltimoInicio() - 0.001;
             hilo = new Thread(Ciclo) { IsBackground = true, Name = "Grabacion" }; hilo.Start();
         }
@@ -63,7 +63,7 @@ namespace OpenClips
                         if (parte != null && (z.Firma != parte.Firma || Math.Abs(z.Inicio - parte.Hasta) > 0.5)) CerrarParte();
                         if (parte == null) { parte = new Parte(this, z); Partes++; if (Archivo == null) Archivo = parte.Final; }
                         long fin = (long)Math.Round(hasta * PistaAudio.Hz);
-                        for (int i = 0; i < audios.Count; i++) parte.Audio[i].Add(audios[i].Extraer(parte.Muestra / (double)PistaAudio.Hz, fin / (double)PistaAudio.Hz));
+                        for (int i = 0; i < audios.Count; i++) parte.Audio[i].Add(audios[i].Audio.Extraer(parte.Muestra / (double)PistaAudio.Hz, fin / (double)PistaAudio.Hz));
                         parte.Video.Add(z); parte.Muestra = fin; parte.Hasta = hasta;
                         segundos += hasta - z.Inicio; ultimo = z.Inicio;
                         if (parte.Muerta) Error = Txt.T("No se pudo escribir el video");
@@ -102,7 +102,7 @@ namespace OpenClips
                     tubos.Add(new NamedPipeServerStream(id + i, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 1 << 18));
                     a.Append(" -thread_queue_size 4096 -f s16le -ar 48000 -ac 2 -i \\\\.\\pipe\\" + id + i);
                 }
-                a.Append(Clip.Salida(g.c, g.pistas, g.vol));
+                a.Append(Clip.Salida(g.c, g.audios));
                 // Fragmented while recording (if the power goes out, what was written can be opened) and a normal MP4 when it ends.
                 a.Append(" -movflags +hybrid_fragmented+delay_moov -frag_duration 2000000 \"" + Final + "\"");
                 var info = Ffmpeg.Info(a.ToString()); info.RedirectStandardInput = true;
