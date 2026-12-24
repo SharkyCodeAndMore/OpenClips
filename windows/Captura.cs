@@ -98,7 +98,8 @@ namespace OpenClips
             {
                 filtro += ",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=" + (g == "cpu" ? "yuv420p" : "nv12");
                 if (g == "intel") op = "-c:v " + cod + "_qsv -preset veryfast -async_depth 1";
-                else if (g == "amd") op = "-c:v " + cod + "_amf -quality speed -rc vbr_latency";
+                // Not vbr_latency: it gives keyframes the same size as the rest, and still pictures flicker every second (seen on an RX 580).
+                else if (g == "amd") op = "-c:v " + cod + "_amf -quality speed -rc vbr_peak";
                 else op = "-c:v " + (cod == "hevc" ? "libx265" : "libx264") + " -preset ultrafast -tune zerolatency";
                 op += " -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv";
             }
