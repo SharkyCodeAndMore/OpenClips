@@ -68,6 +68,7 @@ namespace OpenClips
         public int VolVoz { get; set; }
         public bool Avisos { get; set; }
         public bool Contador { get; set; }       // recording time on screen
+        public string Tema { get; set; }         // id of the chosen theme; empty = OpenClips as always. While the apps share a theme, this one waits
         public bool BuscarNuevas { get; set; }   // check GitHub for a new version
         public string Idioma { get; set; }       // auto, es, en, fr
         public bool Sonido { get; set; }
@@ -84,7 +85,7 @@ namespace OpenClips
             Grafica = "auto"; GraficaMedida = ""; Fuente = "juego"; Microfono = "";
             Pistas = "ambas"; GrabarMic = GrabarJuego = GrabarVoz = true;
             VolMic = VolJuego = VolVoz = 100;
-            Avisos = true; Sonido = true; Tono = "suave"; Idioma = "auto"; BuscarNuevas = true;
+            Avisos = true; Sonido = true; Tono = "suave"; Idioma = "auto"; Tema = ""; BuscarNuevas = true;
             ProgramasDeVoz = new List<string>();
             Juegos = new List<Juego>(); Canales = new List<Canal>();
             Alias = new Dictionary<string, string>();

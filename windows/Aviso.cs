@@ -26,6 +26,7 @@ namespace OpenClips
     public class Aviso : Form
     {
         readonly Timer t = new Timer { Interval = 30 };
+        Vista v = Vista.Leer(); Bitmap foto; bool leyendo; int turno; // the picture of the theme, in place of the logo
         int fin; string titulo = "", detalle = "";
 
         public Aviso()
@@ -35,7 +36,7 @@ namespace OpenClips
             t.Tick += delegate
             {
                 int q = fin - Environment.TickCount;
-                if (q <= 0) { t.Stop(); Hide(); } else Opacity = Math.Min(0.94, q / 250.0);
+                if (q <= 0) { t.Stop(); Hide(); Soltar(); } else Opacity = Math.Min(0.94, q / 250.0);
             };
         }
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -45,6 +46,7 @@ namespace OpenClips
 
         public void Mostrar(string tit, string det, IntPtr junto, int ms)
         {
+            v = Vista.Leer(); BackColor = v["AvFondo"]; Traer();
             titulo = tit; detalle = det ?? "";
             var a = (junto != IntPtr.Zero ? Screen.FromHandle(junto) : Screen.PrimaryScreen).Bounds;
             float e = DeviceDpi / 96f;
@@ -60,19 +62,33 @@ namespace OpenClips
             TopMost = false; TopMost = true;
             t.Start();
         }
+        void Soltar() { turno++; leyendo = false; if (foto != null) foto.Dispose(); foto = null; }
+        // Read apart, so the notice doesn't wait for it, and only while it is on screen.
+        void Traer()
+        {
+            Soltar(); var f = v.Chica; if (f == null) return;
+            int n = turno, lado = (int)(46 * DeviceDpi / 96f); leyendo = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                var b = Temas.Bytes(f); var i = b == null ? null : Chica.Abrir(b, lado);
+                try { BeginInvoke((Action)delegate { if (n != turno) { if (i != null) i.Dispose(); return; } foto = i; leyendo = false; Invalidate(); }); }
+                catch (InvalidOperationException) { if (i != null) i.Dispose(); }
+            });
+        }
         static Font Letra(float n, bool fuerte) { return new Font(fuerte ? "Segoe UI Semibold" : "Segoe UI", n); }
 
         protected override void OnPaint(PaintEventArgs p)
         {
             float e = DeviceDpi / 96f; var g = p.Graphics;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using (var i = Icono.Dibujar((int)(30 * e), Color.White, null, true, false)) g.DrawImage(i, 16 * e, 16 * e);
-            using (var f1 = Letra(11, true)) using (var f2 = Letra(9, false)) using (var gris = new SolidBrush(Color.FromArgb(170, 170, 170)))
+            if (foto != null) g.DrawImage(foto, new Rectangle((int)(29 * e - foto.Width / 2f), (Height - foto.Height) / 2, foto.Width, foto.Height)); // same room as the logo: the text starts at 56
+            else if (!leyendo) using (var i = Icono.Dibujar((int)(30 * e), v["AvTexto"], null, true, false)) g.DrawImage(i, 16 * e, 16 * e);
+            using (var f1 = Letra(11, true)) using (var f2 = Letra(9, false)) using (var gris = new SolidBrush(v["AvGris"])) using (var tinta = new SolidBrush(v["AvTexto"]))
             {
-                g.DrawString(titulo, f1, Brushes.White, 56 * e, (detalle.Length > 0 ? 9 : 19) * e);
+                g.DrawString(titulo, f1, tinta, 56 * e, (detalle.Length > 0 ? 9 : 19) * e);
                 g.DrawString(detalle, f2, gris, 57 * e, 32 * e);
             }
-            using (var l = new Pen(Color.FromArgb(60, 60, 60))) g.DrawRectangle(l, 0, 0, Width - 1, Height - 1);
+            using (var l = new Pen(v["AvLinea"])) g.DrawRectangle(l, 0, 0, Width - 1, Height - 1);
         }
 
         static readonly System.Collections.Generic.Dictionary<string, short[]> tonos = new System.Collections.Generic.Dictionary<string, short[]>();

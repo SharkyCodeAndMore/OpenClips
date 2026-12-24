@@ -12,6 +12,7 @@ namespace OpenClips
             string q = idioma == "es" || idioma == "en" || idioma == "fr" ? idioma : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             i = q == "es" ? 0 : q == "fr" ? 2 : 1;
         }
+        public static string Idioma { get { return i == 0 ? "es" : i == 1 ? "en" : "fr"; } }
         public static string T(string s, params object[] a)
         {
             string[] t; if (i > 0 && tabla.TryGetValue(s, out t)) s = t[i - 1];
@@ -87,6 +88,39 @@ namespace OpenClips
             { "Mostrar el tiempo de grabación", new[] { "Show the recording time", "Afficher le temps d'enregistrement" } },
             { "No trae la firma de OpenClips. No se instaló nada", new[] { "It doesn't have the OpenClips signature. Nothing was installed", "Elle n'a pas la signature d'OpenClips. Rien n'a été installé" } },
             { "Actualización bloqueada", new[] { "Update blocked", "Mise à jour bloquée" } },
+            { "Apariencia", new[] { "Appearance", "Apparence" } },
+            { "Instalar tema", new[] { "Install theme", "Installer un thème" } },
+            { "Abrir carpeta", new[] { "Open folder", "Ouvrir le dossier" } },
+            { "Más temas", new[] { "More themes", "Plus de thèmes" } },
+            { "Un archivo .opentheme sirve para OpenRack, OpenCapture y OpenClips", new[] { "An .opentheme file works in OpenRack, OpenCapture and OpenClips", "Un fichier .opentheme marche dans OpenRack, OpenCapture et OpenClips" } },
+            { "Usar el mismo tema en mis apps", new[] { "Use the same theme in my apps", "Utiliser le même thème dans mes apps" } },
+            { "OpenRack, OpenCapture y OpenClips cambian juntas", new[] { "OpenRack, OpenCapture and OpenClips change together", "OpenRack, OpenCapture et OpenClips changent ensemble" } },
+            { "Elige antes otro tema. El de OpenClips no está en las otras apps", new[] { "Choose another theme first. The OpenClips one isn't in the other apps", "Choisis d'abord un autre thème. Celui d'OpenClips n'est pas dans les autres apps" } },
+            { "Tus apps usan el mismo tema, y este solo está en OpenClips", new[] { "Your apps use the same theme, and this one is only in OpenClips", "Tes apps utilisent le même thème, et celui-ci n'existe que dans OpenClips" } },
+            { "Tu fondo", new[] { "Your background", "Ton fond" } },
+            { "Una imagen detrás de los ajustes", new[] { "A picture behind the settings", "Une image derrière les réglages" } },
+            { "Tu personaje", new[] { "Your character", "Ton personnage" } },
+            { "Un PNG sin fondo, a un lado de los ajustes", new[] { "A PNG without background, next to the settings", "Un PNG sans fond, à côté des réglages" } },
+            { "No cabe a este ancho. Agranda la ventana para verlo", new[] { "It doesn't fit at this width. Make the window larger to see it", "Il ne tient pas à cette largeur. Agrandis la fenêtre pour le voir" } },
+            { "Tu imagen para los avisos", new[] { "Your picture for notices", "Ton image pour les notifications" } },
+            { "Una chica y cuadrada, en lugar del logo", new[] { "A small, square one, instead of the logo", "Une petite image carrée, à la place du logo" } },
+            { "No se pudo guardar. Revisa el espacio en tu disco", new[] { "Couldn't save it. Check your disk space", "Impossible d'enregistrer. Vérifie l'espace sur ton disque" } },
+            { "Temas", new[] { "Themes", "Thèmes" } },
+            { "Se instaló {0}", new[] { "{0} was installed", "{0} a été installé" } },
+            { "Ese tema necesita una versión más nueva de OpenClips", new[] { "That theme needs a newer version of OpenClips", "Ce thème demande une version plus récente d'OpenClips" } },
+            { "Ese tema ya viene incluido", new[] { "That theme is already included", "Ce thème est déjà inclus" } },
+            { "Ese archivo no es un tema válido", new[] { "That file isn't a valid theme", "Ce fichier n'est pas un thème valide" } },
+            { "Cambiar", new[] { "Change", "Changer" } },
+            { "Elegir", new[] { "Choose", "Choisir" } },
+            { "Imágenes", new[] { "Pictures", "Images" } },
+            { "No se pudo usar esa imagen. Prueba con un PNG o un JPG", new[] { "That picture couldn't be used. Try a PNG or a JPG", "Impossible d'utiliser cette image. Essaie un PNG ou un JPG" } },
+            { "Cubrir con el color del tema", new[] { "Cover with the theme color", "Couvrir avec la couleur du thème" } },
+            { "Desenfoque", new[] { "Blur", "Flou" } },
+            { "Tamaño", new[] { "Size", "Taille" } },
+            { "Opacidad", new[] { "Opacity", "Opacité" } },
+            { "Lado", new[] { "Side", "Côté" } },
+            { "Izquierda", new[] { "Left", "Gauche" } },
+            { "Derecha", new[] { "Right", "Droite" } },
             { "Restablecer todo", new[] { "Reset all", "Tout réinitialiser" } },
             { "Restablecer este canal", new[] { "Reset this channel", "Réinitialiser ce canal" } },
             { "Cada canal es un sonido de tus clips. Puedes cambiarles el nombre, el volumen y de dónde sale su sonido.", new[] { "Each channel is a sound in your clips. You can change its name, its volume and where its sound comes from.", "Chaque canal est un son de tes clips. Tu peux changer son nom, son volume et d'où vient son son." } },

@@ -45,17 +45,17 @@ namespace OpenClips
         public Falta()
         {
             AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.Black; ForeColor = Color.White; Text = "OpenClips"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            var v = Vista.Leer(); BackColor = v["AvFondo"]; ForeColor = v["AvTexto"]; Text = "OpenClips"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 #if PRUEBA
             StartPosition = FormStartPosition.Manual; Location = new Point(-4000, -4000); // off screen
 #endif
             var h = Handle; float e = DeviceDpi / 96f; Func<double, int> px = delegate(double n) { return (int)(n * e); };
-            var ic = new PictureBox { Image = Icono.Dibujar(px(34), Color.White, null, true, false), Bounds = new Rectangle(px(22), px(24), px(34), px(34)) };
+            var ic = new PictureBox { Image = Icono.Dibujar(px(34), v["AvTexto"], null, true, false), Bounds = new Rectangle(px(22), px(24), px(34), px(34)) };
             var tit = new Label { Text = Txt.T("Falta una parte para grabar"), Font = new Font("Segoe UI Semibold", 13), AutoSize = true, Location = new Point(px(70), px(18)) };
-            det = new Label { Text = Txt.T("OpenClips la descarga por ti. Son unos 90 MB y solo es esta vez"), Font = new Font("Segoe UI", 9.5f), ForeColor = Color.FromArgb(170, 170, 170), Bounds = new Rectangle(px(71), px(48), px(400), px(42)) };
-            barra = new Panel { BackColor = Color.FromArgb(48, 48, 48), Bounds = new Rectangle(px(73), px(94), px(380), px(4)), Visible = false };
-            lleno = new Panel { BackColor = Color.White, Bounds = new Rectangle(0, 0, 0, px(4)) }; barra.Controls.Add(lleno);
-            si = AvisoNueva.Boton(Txt.T("Descargar"), Color.White, Color.Black, e); no = AvisoNueva.Boton(Txt.T("Salir"), Color.FromArgb(34, 34, 34), Color.White, e);
+            det = new Label { Text = Txt.T("OpenClips la descarga por ti. Son unos 90 MB y solo es esta vez"), Font = new Font("Segoe UI", 9.5f), ForeColor = v["AvGris"], Bounds = new Rectangle(px(71), px(48), px(400), px(42)) };
+            barra = new Panel { BackColor = v["AvRiel"], Bounds = new Rectangle(px(73), px(94), px(380), px(4)), Visible = false };
+            lleno = new Panel { BackColor = v["AvFuerte"], Bounds = new Rectangle(0, 0, 0, px(4)) }; barra.Controls.Add(lleno);
+            si = AvisoNueva.Boton(Txt.T("Descargar"), v["AvFuerte"], v["AvSobre"], e); no = AvisoNueva.Boton(Txt.T("Salir"), v["AvBoton"], v["AvTexto"], e);
             si.Location = new Point(px(73), px(112)); no.Location = new Point(si.Right + px(8), px(112));
             si.Click += delegate { Bajar(); }; no.Click += delegate { Close(); };
             Controls.AddRange(new Control[] { ic, tit, det, barra, si, no });

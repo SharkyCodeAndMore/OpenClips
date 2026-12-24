@@ -13,27 +13,27 @@ using Microsoft.Win32;
 namespace OpenClips
 {
     // Settings window. Each change is saved right away and the tray picks it up within a second.
-    public class Ajustes
+    public partial class Ajustes
     {
         Window w; StackPanel raiz, donde, nav; ScrollViewer rollo; Action vaciar; Config c = Config.Cargar(); TextBlock peso, pistas; Nueva nueva; string estado = "", enVersion = ""; Border banda; TextBlock version; Button revisa;
         const string Arranque = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         public static void Abrir()
         {
-            var a = new Ajustes();
+            var a = new Ajustes(); var app = new Application();
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ajustes.xaml")) a.w = (Window)XamlReader.Load(s);
             a.raiz = (StackPanel)a.w.FindName("Raiz");
             a.nav = (StackPanel)a.w.FindName("Nav"); a.rollo = (ScrollViewer)a.w.FindName("Rollo"); a.banda = (Border)a.w.FindName("Banda");
             a.w.Closing += delegate { Keyboard.ClearFocus(); a.Vaciar(); a.Medir(false); };
             a.w.Icon = Imagen(64, true);
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Captura.Codecs(); } catch (Exception e) { Registro.Log(e.ToString()); } }); // ready by the time Video is opened
-            a.Construir(); a.Vigilar(); if (a.c.BuscarNuevas) a.BuscarNueva(false);
-            a.w.SourceInitialized += delegate { int si = 1; Nativo.DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(a.w).Handle, 20, ref si, 4); };
-            new Application().Run(a.w);
+            a.Vestir(); a.Construir(); a.Vigilar(); if (a.c.BuscarNuevas) a.BuscarNueva(false);
+            a.w.SourceInitialized += delegate { a.BarraDeTitulo(); };
+            app.Run(a.w);
         }
-        static BitmapSource Imagen(int n, bool fondo)
+        static BitmapSource Imagen(int n, bool fondo, System.Drawing.Color? tinta = null)
         {
-            using (var b = Icono.Dibujar(n, System.Drawing.Color.White, fondo ? System.Drawing.Color.Black : (System.Drawing.Color?)null, true, false))
+            using (var b = Icono.Dibujar(n, tinta ?? System.Drawing.Color.White, fondo ? System.Drawing.Color.Black : (System.Drawing.Color?)null, true, false))
             using (var m = new MemoryStream())
             { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); m.Position = 0; return BitmapFrame.Create(m, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); }
         }
@@ -42,7 +42,7 @@ namespace OpenClips
             return new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 460, Style = (Style)w.FindResource(typeof(ContextMenu)), ItemContainerStyle = (Style)w.FindResource(typeof(MenuItem)) };
         }
         // Saves right now the volumes that were still moving.
-        void Vaciar() { var v = vaciar; vaciar = null; if (v != null) v(); }
+        void Vaciar() { Guardar(); var v = vaciar; vaciar = null; if (v != null) v(); }
         void Poner(Action<Config> f) { c = Config.Editar(f); Peso(); Orden(); }
 
         void Orden()
@@ -118,28 +118,29 @@ namespace OpenClips
         {
             nav.Children.Clear();
             var cab = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 20) };
-            cab.Children.Add(new Image { Source = Imagen(72, false), Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0) });
+            cab.Children.Add(logo = new Image { Source = Logo(), Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0) });
             var tit = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             tit.Children.Add(new TextBlock { Text = "OpenClips", FontSize = 18, FontWeight = FontWeights.SemiBold });
             tit.Children.Add(new TextBlock { Text = Txt.T("Versión {0}", Actualizador.Numero), FontSize = 12, Foreground = Gris() });
             cab.Children.Add(tit);
             nav.Children.Add(cab);
-            var s = new[] { "clips", "Clips", "video", Txt.T("Video"), "audio", "Audio", "juegos", Txt.T("Juegos"), "general", Txt.T("General") };
+            var s = new[] { "clips", "Clips", "video", Txt.T("Video"), "audio", "Audio", "juegos", Txt.T("Juegos"), "apariencia", Txt.T("Apariencia"), "general", Txt.T("General") };
             for (int i = 0; i < s.Length; i += 2)
             {
                 string id = s[i];
                 var r = new RadioButton { Content = s[i + 1], GroupName = "nav", Style = (Style)w.FindResource("Nav"), IsChecked = id == seccion };
-                r.Checked += delegate { Keyboard.ClearFocus(); seccion = id; abierto = ""; Ver(); rollo.ScrollToTop(); }; nav.Children.Add(r);
+                r.Checked += delegate { Keyboard.ClearFocus(); seccion = id; abierto = mensaje = ""; Ver(); rollo.ScrollToTop(); }; nav.Children.Add(r);
             }
             Banda(); Ver();
         }
         void Ver()
         {
-            Vaciar(); Medir(seccion == "audio"); raiz.Children.Clear(); donde = raiz; peso = pistas = version = null; revisa = null;
+            Vaciar(); Medir(seccion == "audio"); raiz.Children.Clear(); donde = raiz; peso = pistas = version = sinLugar = null; revisa = null;
             if (seccion == "clips") { Titulo("Clips"); Clips(); }
             else if (seccion == "video") { Titulo(Txt.T("Video")); Video(); }
             else if (seccion == "audio") { Titulo("Audio"); Audio(); }
             else if (seccion == "juegos") { Titulo(Txt.T("Juegos")); Juegos(); }
+            else if (seccion == "apariencia") { Titulo(Txt.T("Apariencia")); Apariencia(); }
             else { Titulo(Txt.T("General")); General(); }
         }
 
@@ -148,7 +149,7 @@ namespace OpenClips
             TextBlock espacio = null;
             Action libre = delegate
             {
-                long l = Disco.Libre(c.Carpeta); bool mal = l < Disco.Reserva; espacio.Foreground = mal ? Brushes.White : Gris();
+                long l = Disco.Libre(c.Carpeta); bool mal = l < Disco.Reserva; espacio.Foreground = mal ? Tinta("Texto") : Gris();
                 espacio.Text = l < 0 ? Txt.T("Ese disco no está conectado. Mientras, tus clips se guardan en {0}", new Config().Carpeta) : Txt.T("Adentro se crea una carpeta para cada juego") + ". " + Txt.T(mal ? "Solo quedan {0} GB libres" : "Quedan {0} GB libres", Disco.Gb(l));
             };
             var carpeta = new Button { Content = Corta(c.Carpeta), ToolTip = c.Carpeta, HorizontalAlignment = HorizontalAlignment.Right };
@@ -339,7 +340,7 @@ namespace OpenClips
         void Canal(Canal k)
         {
             string id = k.Id; bool abre = abierto == id;
-            var s = new StackPanel(); var caja = new Border { Child = s, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromRgb(18, 18, 18)), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(abre ? Color.FromRgb(70, 70, 70) : Color.FromRgb(30, 30, 30)), Padding = new Thickness(14, 10, 10, 10), Margin = new Thickness(0, 8, 0, 0) };
+            var s = new StackPanel(); var caja = new Border { Child = s, CornerRadius = new CornerRadius(8), Background = Tinta("Tarjeta"), BorderThickness = new Thickness(1), BorderBrush = Tinta(abre ? "OrillaAbierta" : "OrillaTarjeta"), Padding = new Thickness(14, 10, 10, 10), Margin = new Thickness(0, 8, 0, 0) };
             var g = new Grid(); for (int i = 0; i < 4; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             var si = new CheckBox { IsChecked = k.Activo, ToolTip = Txt.T("Grabar este canal"), VerticalAlignment = VerticalAlignment.Center }; System.Windows.Automation.AutomationProperties.SetName(si, k.Titulo());
             var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) };
@@ -354,11 +355,11 @@ namespace OpenClips
             Grid.SetColumn(t, 1); Grid.SetColumn(vol, 2); Grid.SetColumn(ed, 3); g.Children.Add(si); g.Children.Add(t); g.Children.Add(vol); g.Children.Add(ed); s.Children.Add(g);
 
             string rep = Repite(k); var aviso = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
-            Action<bool> avisar = delegate(bool m) { aviso.Text = rep + (m ? " " + Txt.T("Como está en la mezcla, se pueden oír doble.") : ""); aviso.Foreground = m ? Brushes.White : Gris(); aviso.Visibility = rep != "" && (m || abre) ? Visibility.Visible : Visibility.Collapsed; };
+            Action<bool> avisar = delegate(bool m) { aviso.Text = rep + (m ? " " + Txt.T("Como está en la mezcla, se pueden oír doble.") : ""); aviso.Foreground = m ? Tinta("Texto") : Gris(); aviso.Visibility = rep != "" && (m || abre) ? Visibility.Visible : Visibility.Collapsed; };
             avisar(k.Mezcla);
             var lleno = new Border { Background = Colores(), CornerRadius = new CornerRadius(2), Clip = new RectangleGeometry() };
             var fila = new DockPanel { Margin = new Thickness(0, 7, 4, 0), Height = 16 }; var db = new TextBlock { Width = 50, FontSize = 12, Foreground = Gris(), TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(db, Dock.Right); fila.Children.Add(db); s.Children.Add(fila);
-            fila.Children.Add(new Border { Child = lleno, Height = 5, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromRgb(38, 38, 38)), ToolTip = Txt.T("Qué tan fuerte llega el sonido") });
+            fila.Children.Add(new Border { Child = lleno, Height = 5, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(2), Background = Tinta("Medidor"), ToolTip = Txt.T("Qué tan fuerte llega el sonido") });
             var bajo = new TextBlock { Text = Txt.T("Llega muy bajo. Súbele en el programa o en el mezclador de volumen de Windows"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed }; s.Children.Add(bajo);
             barras[id] = new Barra { Lleno = lleno, Bajo = bajo, Db = db, Voz = k.Tipo == "mic" || k.Tipo == "dispositivo" && !Microfonos.EsSalida(k.Fuente) };
             s.Children.Add(aviso); raiz.Children.Add(caja);
@@ -541,7 +542,7 @@ namespace OpenClips
             peso.Text = Txt.T("Con estos ajustes, un clip completo pesa unos {0} MB, o menos si hay poco movimiento.", (k + 768) / 8 * c.Segundos / 1000) + " " + Txt.T("Grabando de corrido, unos {0} GB por hora.", ((k + 768) / 8 * 3600 / 1000000.0).ToString("0"));
             if ((k + 768) / 8 * c.Segundos / 1000 > 1500) peso.Text += " " + Txt.T("El búfer ocupa en la memoria RAM lo mismo que un clip.");
         }
-        static Brush Gris() { return new SolidColorBrush(Color.FromRgb(140, 140, 140)); }
+        static Brush Gris() { return Tinta("Gris"); }
         static string Corta(string s) { return s.Length > 44 ? s.Substring(0, 12) + "..." + s.Substring(s.Length - 29) : s; }
         void Titulo(string s) { raiz.Children.Add(new TextBlock { Text = s, FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) }); }
 
@@ -555,10 +556,12 @@ namespace OpenClips
             if (d != null) s.Children.Add(det = new TextBlock { Text = d, FontSize = 12, Foreground = Gris(), TextWrapping = TextWrapping.Wrap });
             e.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(e, 1);
             g.Children.Add(s); g.Children.Add(e);
-            (donde ?? raiz).Children.Add(new Border { Child = g, BorderBrush = new SolidColorBrush(Color.FromRgb(28, 28, 28)), BorderThickness = new Thickness(0, 0, 0, 1) });
+            (donde ?? raiz).Children.Add(new Border { Child = g, BorderBrush = Tinta("Linea"), BorderThickness = new Thickness(0, 0, 0, 1) });
             return det;
         }
         void Segmentos(string t, string d, object valor, object[] op, Action<Config, object> f, Action<object> oir = null)
+        { Opciones(t, d, valor, op, delegate(object v) { Poner(delegate(Config x) { f(x, v); }); }, oir); }
+        void Opciones(string t, string d, object valor, object[] op, Action<object> f, Action<object> oir = null)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i = 0; i < op.Length; i += 2)
@@ -566,7 +569,7 @@ namespace OpenClips
                 object v = op[i];
                 var r = new RadioButton { Content = op[i + 1], GroupName = t, Style = (Style)w.FindResource("Seg"), IsChecked = v.Equals(valor) };
                 bool recien = false;
-                r.Checked += delegate { recien = true; if (oir != null) oir(v); Poner(delegate(Config x) { f(x, v); }); };
+                r.Checked += delegate { recien = true; if (oir != null) oir(v); f(v); };
                 r.Click += delegate { if (!recien && oir != null) oir(v); recien = false; }; // replay the one already selected
                 p.Children.Add(r);
             }

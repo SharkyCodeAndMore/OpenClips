@@ -192,17 +192,17 @@ namespace OpenClips
     // Small box with buttons. Doesn't steal focus and goes away on its own.
     public class AvisoNueva : Form
     {
-        readonly Timer t = new Timer { Interval = 30000 };
+        readonly Timer t = new Timer { Interval = 30000 }; readonly Vista v = Vista.Leer();
         public AvisoNueva(string version, Action si)
         {
-            AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.Black; ForeColor = Color.White;
+            AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = v["AvFondo"]; ForeColor = v["AvTexto"];
             var h = Handle; float e = DeviceDpi / 96f; Func<double, int> px = delegate(double n) { return (int)(n * e); };
             var a = Screen.PrimaryScreen.WorkingArea;
-            var ic = new PictureBox { Image = Icono.Dibujar(px(30), Color.White, null, true, false), Bounds = new Rectangle(px(16), px(16), px(30), px(30)) };
+            var ic = new PictureBox { Image = Icono.Dibujar(px(30), v["AvTexto"], null, true, false), Bounds = new Rectangle(px(16), px(16), px(30), px(30)) };
             var tit = new Label { Text = Txt.T("Hay una versión nueva de OpenClips"), Font = new Font("Segoe UI Semibold", 11), AutoSize = true, Location = new Point(px(54), px(9)) };
-            var det = new Label { Text = Txt.T("Versión {0}. Tus ajustes y tus clips no se tocan", version), Font = new Font("Segoe UI", 9), ForeColor = Color.FromArgb(170, 170, 170), AutoSize = true, Location = new Point(px(55), px(32)) };
+            var det = new Label { Text = Txt.T("Versión {0}. Tus ajustes y tus clips no se tocan", version), Font = new Font("Segoe UI", 9), ForeColor = v["AvGris"], AutoSize = true, Location = new Point(px(55), px(32)) };
             Controls.Add(ic); Controls.Add(tit); Controls.Add(det);
-            var b1 = Boton(Txt.T("Actualizar"), Color.White, Color.Black, e); var b2 = Boton(Txt.T("Luego"), Color.FromArgb(34, 34, 34), Color.White, e);
+            var b1 = Boton(Txt.T("Actualizar"), v["AvFuerte"], v["AvSobre"], e); var b2 = Boton(Txt.T("Luego"), v["AvBoton"], v["AvTexto"], e);
             b1.Location = new Point(px(57), px(62)); b2.Location = new Point(b1.Left + b1.Width + px(8), px(62));
             b1.Click += delegate { Close(); si(); }; b2.Click += delegate { Close(); };
             Controls.Add(b1); Controls.Add(b2);
@@ -219,6 +219,6 @@ namespace OpenClips
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Nativo.SetWindowDisplayAffinity(Handle, 0x11); }
-        protected override void OnPaint(PaintEventArgs p) { using (var l = new Pen(Color.FromArgb(60, 60, 60))) p.Graphics.DrawRectangle(l, 0, 0, Width - 1, Height - 1); }
+        protected override void OnPaint(PaintEventArgs p) { using (var l = new Pen(v["AvLinea"])) p.Graphics.DrawRectangle(l, 0, 0, Width - 1, Height - 1); }
     }
 }
