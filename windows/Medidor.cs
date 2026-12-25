@@ -40,7 +40,7 @@ namespace OpenClips
             public void Dispose() { pide.Dispose(); v.Dispose(); m.Dispose(); }
         }
 
-        // Whether there is a game open or a recording going, so the window doesn't draw more than it needs. The buffer of the desktop doesn't count.
+        // Whether there is a game open or a recording going, so the window doesn't draw more than it needs. The buffer of the desktop and the consoles in OpenCapture don't count.
         public static bool Ocupada { get { EventWaitHandle e; if (!EventWaitHandle.TryOpenExisting(Actualizador.Prefijo + "Ocupada", out e)) return false; e.Dispose(); return true; } }
 
         // ---- Tray side ----

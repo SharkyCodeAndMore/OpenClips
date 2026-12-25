@@ -523,7 +523,7 @@ namespace OpenClips
 
         void Pintar()
         {
-            Medidor.Ocupar(Jugando || grab != null);
+            Medidor.Ocupar(Jugando && !actual.Consola || grab != null); // a game in OpenCapture runs on the console, not on this PC
             bool claro = false;
             using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 if (k != null) claro = Convert.ToInt32(k.GetValue("SystemUsesLightTheme", 0)) == 1;
