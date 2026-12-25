@@ -52,7 +52,8 @@ namespace OpenClips
         {
             sello = Temas.Sello(); var t = Temas.Actual(c);
             Action cambio = delegate { tema = t; mias = Temas.Mias(); Pintar(); Escena(); if (seccion == "apariencia" && Huella() != huella) Ver(); };
-            if (Cara(t) != Cara(tema)) Mudar(cambio, null); else cambio();
+            if (Cara(t) != Cara(tema)) Mudar(cambio, delegate { return new Point(todo.ActualWidth / 2, todo.ActualHeight / 2); }); // from the middle: nothing was clicked here
+            else cambio();
         }
         static string Cara(Tema t)
         {

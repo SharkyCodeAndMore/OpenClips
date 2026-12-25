@@ -13,7 +13,7 @@ namespace OpenClips
     {
         Image previa;
 
-        // "centro" is where the circle starts; without it, the picture just fades out.
+        // "centro" is where the circle starts.
         void Mudar(Action cambio, Func<Point> centro)
         {
             Quitar(previa); // if another change was still going, it ends at once
@@ -28,17 +28,15 @@ namespace OpenClips
         }
         void Animar(Image i, Func<Point> centro)
         {
-            EventHandler fin = delegate { Quitar(i); };
-            if (centro == null) { var f = Curva(1, 0, 0.28, new KeySpline(0.25, 0.1, 0.25, 1)); f.Completed += fin; i.BeginAnimation(UIElement.OpacityProperty, f); return; }
             Point p = centro(); double a = Math.Max(p.X, i.Width - p.X), h = Math.Max(p.Y, i.Height - p.Y), radio = Math.Sqrt(a * a + h * h) + 1; // up to the farthest corner
             var hueco = new EllipseGeometry(p, 0, 0); var g = new GeometryGroup { FillRule = FillRule.EvenOdd }; g.Children.Add(new RectangleGeometry(new Rect(0, 0, i.Width, i.Height))); g.Children.Add(hueco); i.Clip = g;
-            var c = Curva(0, radio, 0.7, new KeySpline(0.6, 0, 0.2, 1)); c.Completed += fin;
-            hueco.BeginAnimation(EllipseGeometry.RadiusXProperty, c); hueco.BeginAnimation(EllipseGeometry.RadiusYProperty, Curva(0, radio, 0.7, new KeySpline(0.6, 0, 0.2, 1)));
+            var c = Curva(radio); c.Completed += delegate { Quitar(i); };
+            hueco.BeginAnimation(EllipseGeometry.RadiusXProperty, c); hueco.BeginAnimation(EllipseGeometry.RadiusYProperty, Curva(radio));
         }
-        static DoubleAnimationUsingKeyFrames Curva(double de, double a, double seg, KeySpline k)
+        static DoubleAnimationUsingKeyFrames Curva(double radio)
         {
-            var r = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(seg) };
-            r.KeyFrames.Add(new DiscreteDoubleKeyFrame(de, KeyTime.FromPercent(0))); r.KeyFrames.Add(new SplineDoubleKeyFrame(a, KeyTime.FromPercent(1), k)); return r;
+            var r = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(0.7) };
+            r.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromPercent(0))); r.KeyFrames.Add(new SplineDoubleKeyFrame(radio, KeyTime.FromPercent(1), new KeySpline(0.6, 0, 0.2, 1))); return r;
         }
         // The window as it looks now, pixel by pixel at the scale of Windows.
         Image Retrato()
