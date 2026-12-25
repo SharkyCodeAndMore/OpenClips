@@ -59,7 +59,14 @@ namespace OpenClips
             return ((long)(p[o] & 0x0E) << 29) | ((long)p[o + 1] << 22) | ((long)(p[o + 2] & 0xFE) << 14) | ((long)p[o + 3] << 7) | ((long)p[o + 4] >> 1);
         }
 
-        public void Vaciar() { lock (candado) { foreach (var z in trozos) Tirar(z.Bloques.Count); trozos.Clear(); libres.Clear(); actual = null; cero = -1; } }
+        public void Vaciar()
+        {
+            lock (candado)
+            {
+                int n = libres.Count; foreach (var z in trozos) n += z.Bloques.Count;
+                trozos.Clear(); libres.Clear(); actual = null; cero = -1; Tirar(n); // the cleanup goes last: before, everything would still be in use
+            }
+        }
 
         void Escribir(Trozo z, byte[] p)
         {
