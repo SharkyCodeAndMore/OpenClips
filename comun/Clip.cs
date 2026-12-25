@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -76,6 +77,22 @@ namespace OpenClips
             return a.ToString();
         }
 
+        // "2026-12-25 Fri": the date goes first so the folders stay in order.
+        public static string Dia(DateTime t) { return t.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture) + t.ToString("dddd", CultureInfo.GetCultureInfo(Txt.Idioma)).Substring(0, 3); }
+        public static string Hora(DateTime t) { return t.ToString("HH-mm-ss", CultureInfo.InvariantCulture); }
+        // Where a video goes, without ".mp4", and creates its folder. By default "Game\Game 2026-12-25 21-35-12"; by day, "Game\2026-12-25 Fri\21-35-12".
+        public static string Lugar(Config c, string carpeta, string juego, string que, DateTime t)
+        {
+            string hora = Hora(t), dir = Path.Combine(carpeta, juego), n;
+            if (c.PorDia)
+            {
+                dir = Path.Combine(dir, Dia(t));
+                n = que == "" ? hora : hora + " " + que;
+            }
+            else n = juego + " " + (que == "" ? "" : que + " ") + t.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture) + hora;
+            Directory.CreateDirectory(dir); return Path.Combine(dir, n);
+        }
+
         // Joins the already encoded video with the chosen tracks: the mix and each source.
         // If the folder can't be used, the clip goes to the usual one in Videos: the moment doesn't come back.
         public static string Guardar(BuferVideo video, List<Entrada> entradas, string nombre, Config c)
@@ -125,12 +142,9 @@ namespace OpenClips
             string parcial = null;
             try
             {
-                string dir = Path.Combine(carpeta, nombre);
-                Directory.CreateDirectory(dir);
-                string baseNombre = nombre + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss");
-                string final = Path.Combine(dir, baseNombre + ".mp4");
-                for (int i = 2; File.Exists(final); i++) final = Path.Combine(dir, baseNombre + " (" + i + ").mp4");
-                parcial = Path.Combine(dir, "." + Guid.NewGuid().ToString("N") + ".mp4");
+                string b = Lugar(c, carpeta, nombre, "", DateTime.Now), final = b + ".mp4";
+                for (int i = 2; File.Exists(final); i++) final = b + " (" + i + ").mp4";
+                parcial = Path.Combine(Path.GetDirectoryName(b), "." + Guid.NewGuid().ToString("N") + ".mp4");
 
                 var a = new StringBuilder("-hide_banner -loglevel error -y -f mpegts -i pipe:0");
                 for (int i = 1; i <= entradas.Count; i++) a.Append(" -f s16le -ar 48000 -ac 2 -i \"" + Path.Combine(tmp, i + ".pcm") + "\"");

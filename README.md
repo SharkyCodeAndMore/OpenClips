@@ -33,6 +33,7 @@ Requires 64-bit Windows 11. This is a test version: it has been used with NVIDIA
 You can change all of them in Settings (double-click the icon). By default, clips go to `Videos\OpenClips`.
 
 - If you can, play in a **borderless window**: when you Alt+Tab, it keeps recording the game. In fullscreen, the game minimizes and recording pauses until you come back.
+- "Sort by day" adds a folder for each day inside each game, such as `Halo\2026-12-25 Fri\21-35-12.mp4`. It's off by default.
 - "Record without a game too" lets you save clips of your desktop. It's off by default.
 - Nothing is written to disk until you press the key.
 - Do you play on a console? With [OpenCapture](https://github.com/SharkyCodeAndMore/OpenCapture) you can see it on your PC, and OpenClips saves the clips, with a folder for each preset.

@@ -118,8 +118,7 @@ namespace OpenClips
             public Parte(Grabacion g, Trozo z)
             {
                 Firma = z.Firma; Desde = Hasta = z.Inicio; Muestra = (long)Math.Round(z.Inicio * PistaAudio.Hz); bufer = g.video;
-                string dir = Path.Combine(g.carpeta, g.nombre); Directory.CreateDirectory(dir);
-                string b = Path.Combine(dir, g.nombre + " " + Txt.T("grabación") + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"));
+                string b = Clip.Lugar(g.c, g.carpeta, g.nombre, Txt.T("grabación"), DateTime.Now);
                 Final = b + ".mp4"; for (int i = 2; File.Exists(Final); i++) Final = b + " (" + i + ").mp4";
                 var a = new StringBuilder("-hide_banner -loglevel error -n -thread_queue_size 4096 -f mpegts -i pipe:0"); string id = "openclips-" + Guid.NewGuid().ToString("N") + "-";
                 for (int i = 0; i < g.audios.Count; i++)

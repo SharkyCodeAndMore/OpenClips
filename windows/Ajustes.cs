@@ -159,6 +159,8 @@ namespace OpenClips
                     if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) { Poner(delegate(Config x) { x.Carpeta = d.SelectedPath; }); carpeta.Content = Corta(c.Carpeta); carpeta.ToolTip = c.Carpeta; libre(); }
             };
             espacio = Fila(Txt.T("Dónde se guardan"), " ", carpeta); libre();
+            var hoy = DateTime.Now; string dia = Clip.Dia(hoy) + "\\" + Clip.Hora(hoy);
+            Interruptor(Txt.T("Separar por día"), Txt.T("Dentro de cada juego, una carpeta por día, y el clip solo lleva la hora: {0}", dia), c.PorDia, delegate(bool v) { Poner(delegate(Config x) { x.PorDia = v; }); });
             Segmentos(Txt.T("Duración del búfer"), Txt.T("Cuánto se guarda de lo que acaba de pasar"), c.Segundos, new object[] { 15, "15 s", 30, "30 s", 60, "1 min", 90, "1 min 30 s", 120, "2 min" }, delegate(Config x, object v) { x.Segundos = (int)v; });
             Atajo(Txt.T("Tecla para guardar un clip"), c.TeclaClip, delegate(Config x, string s) { x.TeclaClip = s; });
             Atajo(Txt.T("Tecla para grabar de corrido"), c.TeclaGrabar, delegate(Config x, string s) { x.TeclaGrabar = s; }, Txt.T("Una vez para empezar y otra para detener"));

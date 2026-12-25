@@ -121,6 +121,8 @@ namespace OpenClips
             { "Lado", new[] { "Side", "Côté" } },
             { "Izquierda", new[] { "Left", "Gauche" } },
             { "Derecha", new[] { "Right", "Droite" } },
+            { "Separar por día", new[] { "Sort by day", "Trier par jour" } },
+            { "Dentro de cada juego, una carpeta por día, y el clip solo lleva la hora: {0}", new[] { "Inside each game, a folder for each day, and the clip only has the time: {0}", "Dans chaque jeu, un dossier par jour, et le clip ne porte que l'heure : {0}" } },
             { "Restablecer todo", new[] { "Reset all", "Tout réinitialiser" } },
             { "Restablecer este canal", new[] { "Reset this channel", "Réinitialiser ce canal" } },
             { "Cada canal es un sonido de tus clips. Puedes cambiarles el nombre, el volumen y de dónde sale su sonido.", new[] { "Each channel is a sound in your clips. You can change its name, its volume and where its sound comes from.", "Chaque canal est un son de tes clips. Tu peux changer son nom, son volume et d'où vient son son." } },

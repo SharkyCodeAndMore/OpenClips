@@ -42,6 +42,7 @@ namespace OpenClips
     {
         public const int MaxCanales = 7; // the three fixed ones and four more
         public string Carpeta { get; set; }
+        public bool PorDia { get; set; }         // inside the folder of the game, one for each day
         public string TeclaClip { get; set; }
         public string TeclaGrabar { get; set; }  // continuous recording
         public string TeclaMic { get; set; }
