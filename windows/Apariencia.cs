@@ -41,8 +41,8 @@ namespace OpenClips
         void Vestir()
         {
             todo = (Grid)w.FindName("Todo"); fondo = (Border)w.FindName("Fondo"); velo = (Border)w.FindName("Velo"); lado = (Border)w.FindName("Lado"); papel = (Border)w.FindName("Papel"); personaje = (Image)w.FindName("Personaje");
-            tema = Temas.Actual(c); mias = Temas.Mias(); sello = Temas.Sello(); Pintar(); Ensanchar();
-            todo.SizeChanged += delegate { Escena(); }; w.StateChanged += delegate { Escena(); };
+            tema = Temas.Actual(c); mias = Temas.Mias(); sello = Temas.Sello(); Pintar(); Ensanchar(tema);
+            todo.SizeChanged += delegate { Quitar(previa); Escena(); }; w.StateChanged += delegate { Quitar(previa); Escena(); };
             guarda.Tick += delegate { Guardar(); };
             var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
             t.Tick += delegate { if (!guarda.IsEnabled && Temas.Sello() != sello) Releer(); }; t.Start();
@@ -50,8 +50,13 @@ namespace OpenClips
         // Something changed in the shared folder, from here or from another app.
         void Releer()
         {
-            sello = Temas.Sello(); tema = Temas.Actual(c); mias = Temas.Mias(); Pintar(); Escena();
-            if (seccion == "apariencia" && Huella() != huella) Ver();
+            sello = Temas.Sello(); var t = Temas.Actual(c);
+            Action cambio = delegate { tema = t; mias = Temas.Mias(); Pintar(); Escena(); if (seccion == "apariencia" && Huella() != huella) Ver(); };
+            if (Cara(t) != Cara(tema)) Mudar(cambio, null); else cambio();
+        }
+        static string Cara(Tema t)
+        {
+            if (t == null) return ""; string s = t.Id; foreach (var k in t.Colores.Values) s += "|" + k; foreach (var f in t.Fotos.Values) s += "|" + f.Archivo; return s;
         }
         string Huella()
         {
@@ -122,12 +127,12 @@ namespace OpenClips
             var t = new RenderTargetBitmap(a, h, 96, 96, PixelFormats.Pbgra32); t.Render(v); t.Freeze(); return t;
         }
         // A character needs more width than the window has: opens it wider, if the screen allows it.
-        void Ensanchar()
+        void Ensanchar(Tema t)
         {
-            var f = Temas.Cual("character", tema, mias); var m = f == null || w.WindowState != WindowState.Normal ? null : Temas.Medida(f); if (m == null) return;
+            var f = Temas.Cual("character", t, mias); var m = f == null || w.WindowState != WindowState.Normal ? null : Temas.Medida(f); if (m == null) return;
             double al = todo.ActualHeight > 0 ? todo.ActualHeight : w.Height - 39, a = Math.Min(SystemParameters.WorkArea.Width - 40, Lateral + Minimo + 20 + Math.Min(460, al * f.Alto * m[0] / m[1]));
             if (a <= w.Width) return;
-            if (w.IsLoaded) w.Left = Math.Max(SystemParameters.VirtualScreenLeft, w.Left - (a - w.Width) / 2); w.Width = a;
+            if (w.IsLoaded) w.Left = Math.Max(SystemParameters.VirtualScreenLeft, w.Left - (a - w.Width) / 2); w.Width = a; if (w.IsLoaded) w.UpdateLayout();
         }
 
         // ---- Section ----
@@ -180,7 +185,11 @@ namespace OpenClips
             {
                 string id = t == null ? "" : t.Id;
                 Intenta(delegate { if (Temas.Compartido && id != "") Temas.Compartir(id); else Poner(delegate(Config x) { x.Tema = id; }); });
-                tema = Temas.Actual(this.c); Pintar(); Ensanchar(); Escena(); compartible(); huella = Huella();
+                var nuevo = Temas.Actual(this.c); Ensanchar(nuevo); // first, so the picture has the final size
+                // From the click or, with the keyboard, from the middle of the button.
+                bool raton = System.Windows.Input.InputManager.Current.MostRecentInputDevice is System.Windows.Input.MouseDevice && r.IsMouseOver;
+                Point p = raton ? System.Windows.Input.Mouse.GetPosition(this.todo) : r.TranslatePoint(new Point(r.ActualWidth / 2, r.ActualHeight / 2), this.todo);
+                Mudar(delegate { tema = nuevo; Pintar(); Escena(); compartible(); huella = Huella(); }, delegate { return p; });
             };
             return r;
         }
@@ -261,7 +270,7 @@ namespace OpenClips
                 Temas.Poner(cual, f);
             }
             catch (Exception e) { Registro.Log("Elegir imagen: " + e.Message); mias = Temas.Mias(); return false; }
-            Releer(); if (cual == "character") Ensanchar(); Ver(); return true;
+            Releer(); if (cual == "character") Ensanchar(tema); Ver(); return true;
         }
         // JPEG when nothing is transparent, PNG otherwise: Windows can open WebP but not write it.
         static byte[] Achicar(byte[] b, int max, bool png, out string ext)

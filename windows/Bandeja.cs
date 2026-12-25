@@ -523,6 +523,7 @@ namespace OpenClips
 
         void Pintar()
         {
+            Medidor.Ocupar(Jugando || grab != null);
             bool claro = false;
             using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 if (k != null) claro = Convert.ToInt32(k.GetValue("SystemUsesLightTheme", 0)) == 1;

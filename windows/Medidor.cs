@@ -40,7 +40,16 @@ namespace OpenClips
             public void Dispose() { pide.Dispose(); v.Dispose(); m.Dispose(); }
         }
 
+        // Whether there is a game open or a recording going, so the window doesn't draw more than it needs. The buffer of the desktop doesn't count.
+        public static bool Ocupada { get { EventWaitHandle e; if (!EventWaitHandle.TryOpenExisting(Actualizador.Prefijo + "Ocupada", out e)) return false; e.Dispose(); return true; } }
+
         // ---- Tray side ----
+        static EventWaitHandle ocupada;
+        public static void Ocupar(bool si)
+        {
+            if (si == (ocupada != null)) return;
+            if (si) ocupada = new EventWaitHandle(false, EventResetMode.ManualReset, Actualizador.Prefijo + "Ocupada"); else { ocupada.Dispose(); ocupada = null; }
+        }
         public static bool Pedido { get { EventWaitHandle e; if (!EventWaitHandle.TryOpenExisting(Evento, out e)) return false; e.Dispose(); return true; } }
         static int cuenta = Environment.TickCount;
         public static void Escribir(IEnumerable<KeyValuePair<string, double>> niveles)
