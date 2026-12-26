@@ -91,6 +91,7 @@ namespace OpenClips
             tirado = 0; System.Threading.ThreadPool.QueueUserWorkItem(delegate { GC.Collect(); });
         }
 
+        public double UltimoFin() { lock (candado) return trozos.Count > 0 ? trozos[trozos.Count - 1].Fin : -1; }
         public double UltimoInicio() { lock (candado) return trozos.Count > 0 ? trozos[trozos.Count - 1].Inicio : -1; }
 
         // The first piece that starts after "ultimo", or null. "dejar" is how many of the newest ones are left alone. Finish with Devolver().

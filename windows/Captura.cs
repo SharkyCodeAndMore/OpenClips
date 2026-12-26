@@ -14,7 +14,7 @@ namespace OpenClips
         public bool SoloMonitor;       // desktop: there is no game window
         public bool SoloVentana;       // OpenCapture: never the whole monitor
         public Action<double, double, bool> AlEmpezar; // real time, buffer delay, whether it starts from zero
-        double ultimoDato;
+        double ultimoDato, reloj; int lentos; // how far the buffer clock is behind the real one; checks in a row with the capture running late
         Process p; Thread lector;
         volatile int generacion;
         int intento; double arranque; IntPtr ventana; Config cfg;
@@ -93,11 +93,13 @@ namespace OpenClips
             string filtro = "gfxcapture=" + f + ":max_framerate=" + (exacto ? c.Fps : 1000) + ":capture_cursor=1:width=" + w + ":height=" + a + ":resize_mode=scale_aspect"
                 + ",setpts='(" + x + "+if(lt(N,30),st(0,if(eq(N,0),RTCTIME,min(ld(0),RTCTIME-" + x + "))),ld(0))-" + origen + ")/(TB*1000000)'" + (exacto ? "" : ",fps=" + c.Fps);
             string cod = c.Formato == "hevc" ? "hevc" : "h264", op;
-            if (g == "nvidia") op = "-c:v " + cod + "_nvenc -preset p2 -tune ll -rc vbr -delay 0";
+            // The encoder gets a queue of 4 frames. Without it, each frame waits for its turn on the graphics card, and with a game using 99% of it
+            // only about 40 of 60 come out: the video falls behind and repeats pictures (measured with Halo on an RTX 3060).
+            if (g == "nvidia") op = "-c:v " + cod + "_nvenc -preset p2 -tune ll -rc vbr -surfaces 16 -delay 4";
             else
             {
                 filtro += ",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=" + (g == "cpu" ? "yuv420p" : "nv12");
-                if (g == "intel") op = "-c:v " + cod + "_qsv -preset veryfast -async_depth 1";
+                if (g == "intel") op = "-c:v " + cod + "_qsv -preset veryfast -async_depth 4";
                 // Not vbr_latency: it gives keyframes the same size as the rest, and still pictures flicker every second (seen on an RX 580).
                 else if (g == "amd") op = "-c:v " + cod + "_amf -quality speed -rc vbr_peak";
                 else op = "-c:v " + (cod == "hevc" ? "libx265" : "libx264") + " -preset ultrafast -tune zerolatency";
@@ -122,7 +124,7 @@ namespace OpenClips
             string arg = Argumentos(h, c, g, mon, (long)(t0 * 1e6) - 20000) + " -muxdelay 0 -muxpreload 0 -flush_packets 1 -f mpegts pipe:1";
             int w, a; Tamano(h, c, out w, out a);
             Descripcion = w + "x" + a + " " + c.Fps + " fps, " + (c.Formato == "hevc" ? "HEVC" : "H.264") + ", " + g + (mon ? ", monitor completo" : "");
-            double atraso = Bufer.NuevaSesion(t0, Descripcion, 1.0 / c.Fps);
+            double atraso = Bufer.NuevaSesion(t0, Descripcion, 1.0 / c.Fps); reloj = atraso; lentos = 0;
             if (AlEmpezar != null) AlEmpezar(t0, atraso, atraso == 0);
             if (atraso > 0) Registro.Log("El bufer continua; se omiten " + atraso.ToString("0.0") + " s en total");
             Registro.Log("Grabando " + Descripcion + ", " + c.Kbps(w, a) / 1000 + " Mbps");
@@ -160,7 +162,16 @@ namespace OpenClips
             bool murio = p.HasExited; double t = Nativo.Ahora() - arranque;
             // PC locked or suspended: restart clean instead of filling the gap.
             if (!murio && SoloMonitor && Nativo.Ahora() - ultimoDato > 6) { Iniciar(ventana, cfg, true); return; }
-            if (!murio && (recibio || t < 6)) return;
+            if (!murio && recibio)
+            {
+                // Data keeps coming but from longer and longer ago: the graphics card can't keep up. Starting again goes back to the present.
+                double fin = Bufer.UltimoFin(), a = Nativo.Ahora() - reloj - fin;
+                lentos = fin >= 0 && a > 3 && Nativo.Ahora() - ultimoDato < 0.5 ? lentos + 1 : 0;
+                if (lentos < 6) return;
+                Registro.Log("La captura va " + a.ToString("0.0", CultureInfo.InvariantCulture) + " s atrasada; empieza de nuevo");
+                Iniciar(ventana, cfg, false); return;
+            }
+            if (!murio && t < 6) return;
             if (recibio && t > 10) intento = 0; else intento = (intento + 1) % 4;
             if (murio && t < 1.5 && intento == 0) return; // don't keep retrying without a pause
             Registro.Log("La captura se detuvo; intento " + intento);
