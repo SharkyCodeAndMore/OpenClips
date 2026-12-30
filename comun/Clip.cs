@@ -71,7 +71,8 @@ namespace OpenClips
             for (int i = 0; i < t.Count; i++)
             {
                 string s = Nombres.Limpio(t[i]); // also removes quotes: the user can write it
-                a.Append(" -metadata:s:a:" + i + " \"title=" + s + "\" -metadata:s:a:" + i + " \"handler_name=" + s + "\""
+                // The title goes without accents: Windows players misread its length and add a random character at the end.
+                a.Append(" -metadata:s:a:" + i + " \"title=" + Nombres.SinAcentos(s) + "\" -metadata:s:a:" + i + " \"handler_name=" + s + "\""
                        + " -disposition:a:" + i + " " + (i == 0 ? "default" : "0"));
             }
             return a.ToString();
@@ -80,16 +81,16 @@ namespace OpenClips
         // "2026-12-25 Fri": the date goes first so the folders stay in order.
         public static string Dia(DateTime t) { return t.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture) + t.ToString("dddd", CultureInfo.GetCultureInfo(Txt.Idioma)).Substring(0, 3); }
         public static string Hora(DateTime t) { return t.ToString("HH-mm-ss", CultureInfo.InvariantCulture); }
-        // Where a video goes, without ".mp4", and creates its folder. By default "Game\Game 2026-12-25 21-35-12"; by day, "Game\2026-12-25 Fri\21-35-12".
+        // Where a video goes, without ".mp4", and creates its folder. By default "Game\Game clip 2026-12-25 21-35-12"; by day, "Game\2026-12-25 Fri\21-35-12 clip".
         public static string Lugar(Config c, string carpeta, string juego, string que, DateTime t)
         {
             string hora = Hora(t), dir = Path.Combine(carpeta, juego), n;
             if (c.PorDia)
             {
                 dir = Path.Combine(dir, Dia(t));
-                n = que == "" ? hora : hora + " " + que;
+                n = hora + " " + que;
             }
-            else n = juego + " " + (que == "" ? "" : que + " ") + t.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture) + hora;
+            else n = juego + " " + que + " " + t.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture) + hora;
             Directory.CreateDirectory(dir); return Path.Combine(dir, n);
         }
 
@@ -142,7 +143,7 @@ namespace OpenClips
             string parcial = null;
             try
             {
-                string b = Lugar(c, carpeta, nombre, "", DateTime.Now), final = b + ".mp4";
+                string b = Lugar(c, carpeta, nombre, "clip", DateTime.Now), final = b + ".mp4";
                 for (int i = 2; File.Exists(final); i++) final = b + " (" + i + ").mp4";
                 parcial = Path.Combine(Path.GetDirectoryName(b), "." + Guid.NewGuid().ToString("N") + ".mp4");
 

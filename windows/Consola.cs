@@ -60,13 +60,28 @@ namespace OpenClips
             return null;
         }
 
+        // What OpenClips is doing right now: which window it captures and whether a continuous recording is running ("no", "yes" or "saving").
+        static string dicho;
+        public static void Avisar(Hallazgo h, string graba, bool pausa)
+        {
+            try
+            {
+                string t = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "app", "OpenClips" }, { "pid", System.Diagnostics.Process.GetCurrentProcess().Id },
+                    { "hwnd", h != null && !h.Escritorio ? h.Ventana.ToInt64() : 0 }, { "recording", graba }, { "paused", pausa } });
+                if (t == dicho) return;
+                Directory.CreateDirectory(Propia); File.WriteAllText(Path.Combine(Propia, "estado.json"), t, new UTF8Encoding(false)); dicho = t;
+            }
+            catch (Exception) { } // being read: tried again in a second
+        }
+        public static void Callar() { try { File.Delete(Path.Combine(Propia, "estado.json")); } catch (Exception) { } }
+
         // So OpenCapture knows where OpenClips is.
         public static void Presentarse()
         {
             try
             {
                 Directory.CreateDirectory(Propia); string f = Path.Combine(Propia, "app.json");
-                string t = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "app", "OpenClips" }, { "version", Actualizador.Numero }, { "exe", System.Reflection.Assembly.GetExecutingAssembly().Location } });
+                string t = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "app", "OpenClips" }, { "version", Actualizador.Numero }, { "exe", System.Reflection.Assembly.GetExecutingAssembly().Location }, { "grabar", true } }); // "grabar": it understands --grabar and --detener
                 if (!File.Exists(f) || File.ReadAllText(f, Encoding.UTF8) != t) File.WriteAllText(f, t, new UTF8Encoding(false));
             }
             catch (Exception e) { Registro.Log("app.json: " + e.Message); }

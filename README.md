@@ -33,11 +33,12 @@ Requires 64-bit Windows 11. This is a test version: it has been used with NVIDIA
 You can change all of them in Settings (double-click the icon). By default, clips go to `Videos\OpenClips`.
 
 - If you can, play in a **borderless window**: when you Alt+Tab, it keeps recording the game. In fullscreen, the game minimizes and recording pauses until you come back.
-- "Sort by day" adds a folder for each day inside each game, such as `Halo\2026-12-25 Fri\21-35-12.mp4`. It's off by default.
+- "Sort by day" adds a folder for each day inside each game, such as `Halo\2026-12-25 Fri\21-35-12 clip.mp4`. It's off by default.
 - "Record without a game too" lets you save clips of your desktop. It's off by default.
 - Nothing is written to disk until you press the key.
 - Do you play on a console? With [OpenCapture](https://github.com/SharkyCodeAndMore/OpenCapture) you can see it on your PC, and OpenClips saves the clips, with a folder for each preset.
 - `OpenClips.exe --guardar` saves a clip from another program, if OpenClips is open.
+- `OpenClips.exe --grabar` and `--detener` start and stop a continuous recording of the console you have open in OpenCapture. They don't record PC games.
 - If your antivirus asks whether OpenClips can record audio, allow it: until you answer, your clips may have no sound. It may ask again after each update.
 - If a game doesn't start recording on its own, add it in Settings > Games.
 
@@ -61,6 +62,7 @@ Names in the code are in Spanish; comments are in English.
 
 - The buffer is cut at every second: a clip can be up to one second longer than the length you chose.
 - With NVIDIA, color is tagged as BT.601; with Intel, as BT.709.
+- With Intel, the picture goes straight to the Intel graphics without passing through the processor. If a PC can't do that, it uses the processor on its own.
 - If capture fails, it tries the whole monitor, another graphics card, and both, on its own.
 
 ## License

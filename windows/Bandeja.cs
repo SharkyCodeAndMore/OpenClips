@@ -26,7 +26,7 @@ namespace OpenClips
         public bool Reemplazar; // on exit, switch to the downloaded version
         Hallazgo actual; bool pausada, silencio, guardando, midiendo, cerrando, pendiente; uint pidJuego; int sinVentana, vuelve; Nativo.RECT tam, medida;
         int ultClip, ultMic, ultGrabar; bool abajoClip, abajoMic, abajoGrabar;
-        EventWaitHandle pedirClip, pedirCerrar; RegisteredWaitHandle esperaClip, esperaCerrar; int sinSenal, sinAudio;
+        EventWaitHandle pedirClip, pedirCerrar, pedirGrabar, pedirDetener; RegisteredWaitHandle esperaClip, esperaCerrar, esperaGrabar, esperaDetener; int porGrabar; int sinSenal, sinAudio;
         Grabacion grab; // continuous recording in progress or closing
         Tecla tClip, tMic, tGrabar;
 
@@ -58,6 +58,11 @@ namespace OpenClips
             // "OpenClips.exe --guardar" wakes this event.
             pedirClip = new EventWaitHandle(false, EventResetMode.AutoReset, Actualizador.Prefijo + "Guardar");
             esperaClip = ThreadPool.RegisterWaitForSingleObject(pedirClip, delegate { try { aviso.BeginInvoke((Action)delegate { Pulsada(1); }); } catch (InvalidOperationException) { } }, null, -1, false);
+            // "--grabar" and "--detener", from OpenCapture's record button. Two separate orders, so the two apps can't end up reversed.
+            pedirGrabar = new EventWaitHandle(false, EventResetMode.AutoReset, Actualizador.Prefijo + "Grabar");
+            esperaGrabar = ThreadPool.RegisterWaitForSingleObject(pedirGrabar, delegate { try { aviso.BeginInvoke((Action)delegate { porGrabar = 10; GrabarConsola(); }); } catch (InvalidOperationException) { } }, null, -1, false);
+            pedirDetener = new EventWaitHandle(false, EventResetMode.AutoReset, Actualizador.Prefijo + "Detener");
+            esperaDetener = ThreadPool.RegisterWaitForSingleObject(pedirDetener, delegate { try { aviso.BeginInvoke((Action)delegate { porGrabar = 0; if (grab != null && actual != null && actual.Consola) Grabar(); }); } catch (InvalidOperationException) { } }, null, -1, false);
             // "--cerrar", from the installer.
             pedirCerrar = new EventWaitHandle(false, EventResetMode.AutoReset, Actualizador.Prefijo + "Cerrar");
             esperaCerrar = ThreadPool.RegisterWaitForSingleObject(pedirCerrar, delegate { try { aviso.BeginInvoke((Action)delegate { Salir(false); }); } catch (InvalidOperationException) { } }, null, -1, true);
@@ -133,7 +138,7 @@ namespace OpenClips
                     else if (!cap.Activa) cap.Iniciar(actual.Ventana, c, true);
                     else if (Nativo.GetClientRect(actual.Ventana, out medida) && medida.R >= 320 && medida.B >= 180) { tam = medida; cap.Vigilar(); }
                 }
-                RevisarConsola(); RevisarAudio();
+                RevisarConsola(); RevisarAudio(); if (porGrabar > 0) GrabarConsola(); Avisar();
                 bool ve = actual != null && !pausada && Medidor.Pedido; if (ve != niveles.Enabled) { FuenteAudio.Medir = ve; niveles.Enabled = ve; }
                 Intentar(true);
                 if (actual == null && c.Escritorio && !guardando)
@@ -170,7 +175,7 @@ namespace OpenClips
                 avisarNueva = false; if (cuadro != null) cuadro.Close();
                 cuadro = new AvisoNueva(nueva.Version, Actualizar); cuadro.FormClosed += delegate { cuadro = null; }; cuadro.Show();
             }
-            if (descargada) { Reemplazar = true; Terminar(); teclas.DestroyHandle(); esperaClip.Unregister(null); pedirClip.Dispose(); esperaCerrar.Unregister(null); pedirCerrar.Dispose(); // releases the keys for the new version
+            if (descargada) { Reemplazar = true; Terminar(); teclas.DestroyHandle(); esperaClip.Unregister(null); pedirClip.Dispose(); esperaCerrar.Unregister(null); pedirCerrar.Dispose(); esperaGrabar.Unregister(null); pedirGrabar.Dispose(); esperaDetener.Unregister(null); pedirDetener.Dispose(); Consola.Callar(); // releases the keys for the new version
                 ico.Visible = false; Registro.Log("Cambio a la version " + nueva.Version); ExitThread(); return; }
             if (pedida && nueva != null && !bajando)
             {
@@ -413,10 +418,22 @@ namespace OpenClips
         }
         static string Corta(string s) { return s.Length > 34 ? s.Substring(0, 3) + "..." + s.Substring(s.Length - 28) : s; }
 
+        // OpenCapture asked to record. Only its window is recorded: if it isn't the current one yet, it waits a few seconds for it.
+        void GrabarConsola()
+        {
+            if (grab != null && !cerrando) { porGrabar = 0; return; }
+            if (grab == null && !midiendo && !pausada && cap.Activa && actual != null && actual.Consola) { porGrabar = 0; Grabar(); return; }
+            if (--porGrabar > 0) return;
+            Registro.Log("OpenCapture pidio grabar, pero su ventana no esta lista");
+            Decir(Txt.T("No se pudo grabar"), Txt.T("OpenClips no detecta la consola en OpenCapture"), 5000);
+        }
+        // Tells OpenCapture what is going on, so its button matches the key.
+        void Avisar() { Consola.Avisar(actual, grab == null ? "no" : cerrando ? "saving" : "yes", pausada); }
+
         // One key to start and the same one to stop.
         void Grabar()
         {
-            if (grab != null) { if (!cerrando) { cerrando = true; Decir(Txt.T("Guardando grabación..."), "", 15000); grab.Detener(); } return; }
+            if (grab != null) { if (!cerrando) { cerrando = true; Decir(Txt.T("Guardando grabación..."), "", 15000); grab.Detener(); Avisar(); } return; }
             if (midiendo) return;
             if (actual == null) { Decir(Txt.T("No hay ningún juego abierto"), Txt.T("Si quieres grabar sin jugar, actívalo en Ajustes"), 2500); return; }
             string nombre = actual.Nombre; cerrando = false; Registro.Log("Empieza grabacion continua");
@@ -511,7 +528,7 @@ namespace OpenClips
             Item(m, Txt.T("Salir"), delegate { Salir(true); }, true);
         }
         // "todo": also the settings window. Whoever asks with "--cerrar" closes it by itself, and must not be closed.
-        void Salir(bool todo) { seg.Stop(); niveles.Stop(); cuenta.Stop(); contador.Hide(); var g = grab; Terminar(); ico.Visible = false; if (g != null) g.Esperar(60000); if (todo) Actualizador.CerrarOtros(); Registro.Log("Salir"); ExitThread(); }
+        void Salir(bool todo) { seg.Stop(); niveles.Stop(); cuenta.Stop(); contador.Hide(); var g = grab; Terminar(); ico.Visible = false; if (g != null) g.Esperar(60000); Consola.Callar(); if (todo) Actualizador.CerrarOtros(); Registro.Log("Salir"); ExitThread(); }
         static void Item(ContextMenuStrip m, string s, Action a, bool si)
         {
             var p = s.Split('\t');
@@ -523,6 +540,7 @@ namespace OpenClips
 
         void Pintar()
         {
+            Avisar();
             Medidor.Ocupar(Jugando && !actual.Consola || grab != null); // a game in OpenCapture runs on the console, not on this PC
             bool claro = false;
             using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
@@ -571,6 +589,13 @@ namespace OpenClips
             {
                 EventWaitHandle g;
                 if (EventWaitHandle.TryOpenExisting(Actualizador.Prefijo + "Guardar", out g)) using (g) g.Set();
+                return 0;
+            }
+            if (a.Length > 0 && (a[0] == "--grabar" || a[0] == "--detener")) // the same for a continuous recording; returns 3 if there is none open
+            {
+                EventWaitHandle g;
+                if (!EventWaitHandle.TryOpenExisting(Actualizador.Prefijo + (a[0] == "--grabar" ? "Grabar" : "Detener"), out g)) return 3;
+                using (g) g.Set();
                 return 0;
             }
             if (a.Length == 2 && a[0] == "--icono") { Icono.GuardarIco(a[1]); return 0; }

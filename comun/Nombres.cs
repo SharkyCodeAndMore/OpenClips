@@ -95,5 +95,14 @@ namespace OpenClips
             if (s.Length > 80) s = s.Substring(0, 80).Trim();
             return s;
         }
+
+        // "Micrófono" -> "Microfono".
+        public static string SinAcentos(string s)
+        {
+            var b = new System.Text.StringBuilder();
+            foreach (char x in s.Normalize(System.Text.NormalizationForm.FormD))
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(x) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(x);
+            return b.ToString().Normalize(System.Text.NormalizationForm.FormC);
+        }
     }
 }
