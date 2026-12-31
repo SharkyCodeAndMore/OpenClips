@@ -27,6 +27,7 @@ Requires 64-bit Windows 11. This is a test version: it has been used with NVIDIA
 | Key | Action |
 |---|---|
 | Alt+F6 | Save a clip |
+| Alt+F5 | Take a screenshot of the game, in its full resolution |
 | Alt+F8 | Start or stop a continuous recording |
 | Alt+F7 | Mute or unmute the microphone |
 

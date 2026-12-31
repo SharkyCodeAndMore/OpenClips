@@ -46,6 +46,7 @@ namespace OpenClips
         public string TeclaClip { get; set; }
         public string TeclaGrabar { get; set; }  // continuous recording
         public string TeclaMic { get; set; }
+        public string TeclaFoto { get; set; }    // picture of the game
         public int Alto { get; set; }            // 1080, 1440 or 0 = same as the game
         public int Fps { get; set; }
         public string Formato { get; set; }      // h264, hevc
@@ -81,7 +82,7 @@ namespace OpenClips
         public Config()
         {
             Carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenClips");
-            TeclaClip = "Alt+F6"; TeclaMic = "Alt+F7"; TeclaGrabar = "Alt+F8";
+            TeclaClip = "Alt+F6"; TeclaMic = "Alt+F7"; TeclaGrabar = "Alt+F8"; TeclaFoto = "Alt+F5";
             Alto = 1080; Fps = 30; Formato = "h264"; Calidad = "normal"; Segundos = 60;
             Grafica = "auto"; GraficaMedida = ""; Fuente = "juego"; Microfono = "";
             Pistas = "ambas"; GrabarMic = GrabarJuego = GrabarVoz = true;
@@ -132,6 +133,8 @@ namespace OpenClips
             if (c.Canales.Count > MaxCanales) c.Canales.RemoveRange(MaxCanales, c.Canales.Count - MaxCanales);
             foreach (var x in c.Canales) x.Volumen = Math.Max(0, Math.Min(400, x.Volumen));
             if (c.Alias == null) c.Alias = new Dictionary<string, string>();
+            // Settings from before 0.9.3 don't have this key, and its usual one may already be taken by another.
+            foreach (string t in new[] { "Alt+F5", "Alt+F9", "Alt+F11", "Alt+F12" }) { if (c.TeclaFoto != c.TeclaClip && c.TeclaFoto != c.TeclaMic && c.TeclaFoto != c.TeclaGrabar) break; c.TeclaFoto = t; }
             if (c.Fps < 10 || c.Fps > 120) c.Fps = 30;
             if (c.Mbps != 0) c.Mbps = Math.Max(MinMbps, Math.Min(MaxMbps, c.Mbps));
             if (c.Segundos < 10 || c.Segundos > 600) c.Segundos = 60;

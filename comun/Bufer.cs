@@ -184,6 +184,22 @@ namespace OpenClips
             }
             return sel;
         }
+        // A copy of the last second or two, to take a picture from it, and how long it lasts. Null if there is no video.
+        public byte[] Ultimo(out double dura)
+        {
+            dura = 0;
+            lock (candado)
+            {
+                int u = trozos.Count - 1; if (u < 0) return null;
+                int i = u > 0 && trozos[u].Fin - trozos[u].Inicio < 0.2 && trozos[u - 1].Firma == trozos[u].Firma && trozos[u].Inicio - trozos[u - 1].Fin < 0.5 ? u - 1 : u;
+                dura = trozos[u].Fin - trozos[i].Inicio;
+                using (var m = new System.IO.MemoryStream())
+                {
+                    for (; i <= u; i++) for (int k = 0; k < trozos[i].Bloques.Count; k++) m.Write(trozos[i].Bloques[k], 0, k < trozos[i].Bloques.Count - 1 ? Bloque : trozos[i].EnUltimo);
+                    return m.ToArray();
+                }
+            }
+        }
         public void Soltar()
         {
             lock (candado)

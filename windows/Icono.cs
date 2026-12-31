@@ -48,6 +48,16 @@ namespace OpenClips
                         using (var q = new Pen(tinta, 10) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(q, 14, 90, 90, 14);
                     }
                 }
+#if PRUEBA
+                // The test copy has a yellow band over the drawing, so it isn't mistaken for the real one.
+                g.ResetTransform(); g.ScaleTransform(s, s); g.SetClip(new RectangleF(0, 74, 100, 26));
+                using (var p = new GraphicsPath()) using (var am = new SolidBrush(Color.FromArgb(255, 176, 32)))
+                {
+                    if (fondo.HasValue) { p.AddArc(0, 0, 44, 44, 180, 90); p.AddArc(56, 0, 44, 44, 270, 90); p.AddArc(56, 56, 44, 44, 0, 90); p.AddArc(0, 56, 44, 44, 90, 90); p.CloseFigure(); }
+                    else p.AddRectangle(new RectangleF(0, 74, 100, 26));
+                    g.FillPath(am, p);
+                }
+#endif
             }
             return b;
         }

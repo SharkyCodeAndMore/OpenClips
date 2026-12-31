@@ -163,6 +163,7 @@ namespace OpenClips
             Interruptor(Txt.T("Separar por día"), Txt.T("Dentro de cada juego, una carpeta por día: {0}", dia), c.PorDia, delegate(bool v) { Poner(delegate(Config x) { x.PorDia = v; }); });
             Segmentos(Txt.T("Duración del búfer"), Txt.T("Cuánto se guarda de lo que acaba de pasar"), c.Segundos, new object[] { 15, "15 s", 30, "30 s", 60, "1 min", 90, "1 min 30 s", 120, "2 min" }, delegate(Config x, object v) { x.Segundos = (int)v; });
             Atajo(Txt.T("Tecla para guardar un clip"), c.TeclaClip, delegate(Config x, string s) { x.TeclaClip = s; });
+            Atajo(Txt.T("Tecla para tomar una foto"), c.TeclaFoto, delegate(Config x, string s) { x.TeclaFoto = s; }, Txt.T("Una imagen del juego, junto a sus clips"));
             Atajo(Txt.T("Tecla para grabar de corrido"), c.TeclaGrabar, delegate(Config x, string s) { x.TeclaGrabar = s; }, Txt.T("Una vez para empezar y otra para detener"));
             Interruptor(Txt.T("Grabar también sin juego"), Txt.T("Para sacar clips de tu escritorio cuando no estás jugando. La gráfica trabaja todo el tiempo"), c.Escritorio, delegate(bool v) { Poner(delegate(Config x) { x.Escritorio = v; }); });
         }
@@ -235,12 +236,14 @@ namespace OpenClips
         void General()
         {
             Segmentos(Txt.T("Idioma"), null, c.Idioma, new object[] { "auto", Txt.T("El de Windows"), "es", "Español", "en", "English", "fr", "Français" }, delegate(Config x, object v) { x.Idioma = (string)v; w.Dispatcher.BeginInvoke((Action)Rehacer); });
+#if !PRUEBA // The test copy never starts with Windows, and must not touch the entry of the real app
             bool auto; using (var k = Registry.CurrentUser.OpenSubKey(Arranque)) auto = k != null && k.GetValue("OpenClips") != null;
             Interruptor(Txt.T("Abrir al prender la PC"), auto, delegate(bool v)
             {
                 using (var k = Registry.CurrentUser.CreateSubKey(Arranque))
                     if (v) k.SetValue("OpenClips", "\"" + Assembly.GetExecutingAssembly().Location + "\""); else k.DeleteValue("OpenClips", false);
             });
+#endif
             Interruptor(Txt.T("Avisar cuando haya una versión nueva"), Txt.T("La busca en GitHub una vez al día. No manda tus datos ni tus clips"), c.BuscarNuevas, delegate(bool v) { Poner(delegate(Config x) { x.BuscarNuevas = v; }); });
             revisa = new Button { Content = Txt.T("Buscar ahora"), HorizontalAlignment = HorizontalAlignment.Right }; revisa.Click += delegate { BuscarNueva(true); };
             version = Fila(Txt.T("Versión {0}", Actualizador.Numero), " ", revisa); Version();
