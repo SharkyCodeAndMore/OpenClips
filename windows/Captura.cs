@@ -14,7 +14,7 @@ namespace OpenClips
         public bool SoloMonitor;       // desktop: there is no game window
         public bool SoloVentana;       // OpenCapture: never the whole monitor
         public Action<double, double, bool> AlEmpezar; // real time, buffer delay, whether it starts from zero
-        double ultimoDato, reloj; int lentos; // how far the buffer clock is behind the real one; checks in a row with the capture running late
+        double ultimoDato, reloj, corrido; bool revisado; int lentos; // how far the buffer clock is behind the real one; checks in a row with the capture running late
         Process p; Thread lector;
         volatile int generacion;
         int intento; double arranque; IntPtr ventana; Config cfg;
@@ -131,9 +131,9 @@ namespace OpenClips
             if (intento >= 2) { var d = Disponibles(); int i = Array.IndexOf(d, g); g = d.Length > 1 ? d[(i + 1) % d.Length] : "cpu"; }
             conIntel = g == "intel";
             Bufer.Segundos = c.Segundos;
-            double t0 = Nativo.Ahora();
+            double t0 = Nativo.Ahora(); corrido = Nativo.Corrido(); revisado = false;
             // 20 ms: average delay between FFmpeg's clock and the picture, measured with flashes and beeps.
-            string arg = Argumentos(h, c, g, mon, (long)(t0 * 1e6) - 20000) + " -muxdelay 0 -muxpreload 0 -flush_packets 1 -f mpegts pipe:1";
+            string arg = Argumentos(h, c, g, mon, (long)((t0 + corrido) * 1e6) - 20000) + " -muxdelay 0 -muxpreload 0 -flush_packets 1 -f mpegts pipe:1";
             int w, a; Tamano(h, c, out w, out a);
             Descripcion = w + "x" + a + " " + c.Fps + " fps, " + (c.Formato == "hevc" ? "HEVC" : "H.264") + ", " + g + (mon ? ", monitor completo" : "");
             double atraso = Bufer.NuevaSesion(t0, Descripcion, 1.0 / c.Fps); reloj = atraso; lentos = 0;
@@ -176,6 +176,12 @@ namespace OpenClips
             if (!murio && SoloMonitor && Nativo.Ahora() - ultimoDato > 6) { Iniciar(ventana, cfg, true); return; }
             if (!murio && recibio)
             {
+                // FFmpeg looks at the clock of the PC only when it starts. If the time was changed right then, the video would be out of place.
+                if (!revisado && t > 2)
+                {
+                    revisado = true; double m = Nativo.Corrido() - corrido;
+                    if (Math.Abs(m) > 0.03) { Registro.Log("Cambio la hora de la PC (" + m.ToString("0.00", CultureInfo.InvariantCulture) + " s) al empezar; empieza de nuevo"); Iniciar(ventana, cfg, false); return; }
+                }
                 // Data keeps coming but from longer and longer ago: the graphics card can't keep up. Starting again goes back to the present.
                 double fin = Bufer.UltimoFin(), a = Nativo.Ahora() - reloj - fin;
                 lentos = fin >= 0 && a > 3 && Nativo.Ahora() - ultimoDato < 0.5 ? lentos + 1 : 0;

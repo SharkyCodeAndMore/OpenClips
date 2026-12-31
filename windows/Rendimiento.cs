@@ -15,7 +15,7 @@ namespace OpenClips
 
         static Process Codificar(IntPtr h, Config c, string g)
         {
-            var p = Process.Start(Ffmpeg.Info(Captura.Argumentos(h, c, g, c.Fuente == "monitor", (long)(Nativo.Ahora() * 1e6)) + " -f null -"));
+            var p = Process.Start(Ffmpeg.Info(Captura.Argumentos(h, c, g, c.Fuente == "monitor", (long)((Nativo.Ahora() + Nativo.Corrido()) * 1e6)) + " -f null -"));
             p.BeginErrorReadLine();
             try { p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
             return p;

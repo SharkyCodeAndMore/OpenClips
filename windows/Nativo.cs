@@ -55,13 +55,23 @@ namespace OpenClips
         }
         public static string Titulo(IntPtr h) { var s = new StringBuilder(300); GetWindowText(h, s, 300); return s.ToString(); }
 
-        // Seconds since 1970, and the difference from the QPC counter (in units of 100 ns).
-        public static double Ahora() { long t; GetSystemTimePreciseAsFileTime(out t); return (t - 116444736000000000L) / 1e7; }
-        public static double QpcASegundos()
-        {
-            long q, f; QueryPerformanceFrequency(out f); QueryPerformanceCounter(out q);
-            return Ahora() - q / (double)f;
-        }
+#if PRUEBA // "20:1.55": 20 seconds after opening, the clock of the PC pretends to jump 1.55 seconds
+        static readonly string[] salto = (Environment.GetEnvironmentVariable("OPENCLIPS_SALTO") ?? "0:0").Split(':'); static readonly int abrio = Environment.TickCount;
+        static double Salto { get { return Environment.TickCount - abrio > int.Parse(salto[0]) * 1000 ? double.Parse(salto[1], System.Globalization.CultureInfo.InvariantCulture) : 0; } }
+#else
+        const double Salto = 0;
+#endif
+        // The clock of the PC, in seconds since 1970. Windows moves it when it syncs the time (by 1 to 4 seconds, every few days): only for FFmpeg's start.
+        static double Hora() { long t; GetSystemTimePreciseAsFileTime(out t); return (t - 116444736000000000L) / 1e7 + Salto; }
+        static double Contador() { long q, f; QueryPerformanceFrequency(out f); QueryPerformanceCounter(out q); return q / (double)f; }
+        static readonly double cero = Hora() - Contador();
+        // The time that everything is placed by. It starts at the clock of the PC but then follows the QPC counter, like the pictures and the sound,
+        // so a change of the time doesn't separate them (seen in a 2.5 hour recording: the sound was left 1.55 s behind).
+        public static double Ahora() { return cero + Contador(); }
+        // What to add to a QPC time, in seconds, to get the above.
+        public static double QpcASegundos() { return cero; }
+        // How far the clock of the PC has moved away from the above.
+        public static double Corrido() { return Hora() - Ahora(); }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct MONITORINFOEX
         { public int cb; public RECT Mon, Work; public int F; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Nombre; }
